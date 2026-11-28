@@ -781,6 +781,10 @@ protected:
 	UPROPERTY(Transient)
 	TObjectPtr<class USkeletalMesh> PendingBodyMesh;
 
+	/** Weapon model waiting to be put on together with PendingBodyMesh */
+	UPROPERTY(Transient)
+	TObjectPtr<class UStaticMesh> PendingWeaponMesh;
+
 	FTimerHandle BodySwapTimer;
 
 	/** Puts PendingBodyMesh on (default materials) and re-grips the stick and the potion */
@@ -818,13 +822,63 @@ public:
 
 	// ---- Body mesh (AModelSwapVolume) ----
 
-	/** Changes the body to NewMesh (must use the SK_Mannequin skeleton). With smoke: a death-smoke burst covers the
-	 *  player and the mesh changes BodySwapDelay later. Kept through death; saved at bonfires. */
-	void ChangeBodyMesh(class USkeletalMesh* NewMesh, bool bWithSmoke = true);
+	/** Changes the body to NewMesh (must use the SK_Mannequin skeleton) and, if given, the held weapon model to NewWeapon
+	 *  (either may be null = keep). With smoke: a death-smoke burst covers the player and both change BodySwapDelay
+	 *  later. Kept through death; saved at bonfires. */
+	void ChangeBodyMesh(class USkeletalMesh* NewMesh, bool bWithSmoke = true, class UStaticMesh* NewWeapon = nullptr);
 
 	/** Seconds between the smoke burst and the mesh change (the smoke has to cover the body first) */
 	UPROPERTY(EditAnywhere, Category="Body Mesh", meta = (ClampMin = 0, Units = "s"))
 	float BodySwapDelay = 0.12f;
+
+	// ---- Footsteps (UAnimNotify_Footstep on the locomotion anims) ----
+
+	/** Traces down under FootBone and plays a random sound of the surface hit (physical material surface type:
+	 *  1 Grass, 2 Dirt, 3 Stone, 4 Snow, 5 Leaves, 6 Sand = dirt sounds, 7 Water = dirt sounds, Default = stone).
+	 *  Console "Footstep.Debug 1" prints the surface of every step. While rolling only bRollContact steps play. */
+	void PlayFootstep(FName FootBone, float VolumeScale = 1.f, bool bRollContact = false);
+
+	/** Body / cloth / armour sound of the dive roll (timed to MM_Roll_Fwd; surface-neutral, the roll anim's contact
+	 *  notifies add the surface). Random one per roll. Export/Sounds/gen_roll_sound.py */
+	UPROPERTY(EditAnywhere, Category="Footsteps")
+	TArray<TObjectPtr<class USoundBase>> RollSounds;
+
+	UPROPERTY(EditAnywhere, Category="Footsteps", meta = (ClampMin = 0))
+	float RollSoundVolume = 0.7f;
+
+	UPROPERTY(EditAnywhere, Category="Footsteps")
+	TArray<TObjectPtr<class USoundBase>> FootstepGrass;
+
+	UPROPERTY(EditAnywhere, Category="Footsteps")
+	TArray<TObjectPtr<class USoundBase>> FootstepDirt;
+
+	UPROPERTY(EditAnywhere, Category="Footsteps")
+	TArray<TObjectPtr<class USoundBase>> FootstepStone;
+
+	UPROPERTY(EditAnywhere, Category="Footsteps")
+	TArray<TObjectPtr<class USoundBase>> FootstepSnow;
+
+	UPROPERTY(EditAnywhere, Category="Footsteps")
+	TArray<TObjectPtr<class USoundBase>> FootstepLeaves;
+
+	/** Step volume at walking speed and at jogging speed (in between: by ground speed) */
+	UPROPERTY(EditAnywhere, Category="Footsteps", meta = (ClampMin = 0))
+	float FootstepVolumeWalk = 0.45f;
+
+	UPROPERTY(EditAnywhere, Category="Footsteps", meta = (ClampMin = 0))
+	float FootstepVolumeRun = 0.8f;
+
+	/** Random pitch change per step (0.05 = +-5%) */
+	UPROPERTY(EditAnywhere, Category="Footsteps", meta = (ClampMin = 0, ClampMax = 0.5))
+	float FootstepPitchJitter = 0.05f;
+
+private:
+
+	/** Last sound played, so the same variant doesn't repeat twice in a row */
+	UPROPERTY(Transient)
+	TObjectPtr<class USoundBase> LastFootstepSound;
+
+public:
 
 	// ---- Souls (currency) ----
 

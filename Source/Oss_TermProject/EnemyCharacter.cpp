@@ -22,6 +22,7 @@
 #include "Oss_TermProjectCharacter.h"
 #include "WolfBoss.h"
 #include "FishmanBoss.h"
+#include "LastBoss.h"
 #include "TreeBoss.h"
 #include "DeathSmoke.h"
 
@@ -506,6 +507,10 @@ void AEnemyCharacter::ResetAllEnemies(const UObject* WorldContext)
 		It->ResetBoss();
 	}
 	for (TActorIterator<ATreeBoss> It(World); It; ++It)
+	{
+		It->ResetBoss();
+	}
+	for (TActorIterator<ALastBoss> It(World); It; ++It)
 	{
 		It->ResetBoss();
 	}

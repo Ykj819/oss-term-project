@@ -12,6 +12,7 @@
 
 class UBoxComponent;
 class USkeletalMesh;
+class UStaticMesh;
 
 UCLASS()
 class AModelSwapVolume : public AActor
@@ -31,6 +32,11 @@ protected:
 	/** Body the player gets when passing through (must use the SK_Mannequin skeleton) */
 	UPROPERTY(EditAnywhere, Category="Model Swap")
 	TObjectPtr<USkeletalMesh> NewMesh;
+
+	/** Weapon model the player gets together with the body (real size, same layout as SM_WoodSword; empty = keep the
+	 *  current weapon). Default: SM_IronSword (gen_iron_sword.py) */
+	UPROPERTY(EditAnywhere, Category="Model Swap")
+	TObjectPtr<UStaticMesh> NewWeapon;
 
 	/** Burst of death smoke at the moment of the swap */
 	UPROPERTY(EditAnywhere, Category="Model Swap")

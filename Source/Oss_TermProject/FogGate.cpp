@@ -2,6 +2,7 @@
 
 #include "FogGate.h"
 #include "FishmanBoss.h"
+#include "LastBoss.h"
 #include "WolfBoss.h"
 #include "TreeBoss.h"
 #include "Components/ArrowComponent.h"
@@ -136,6 +137,10 @@ bool AFogGate::IsBossDefeated() const
 	if (const ATreeBoss* Tree = Cast<ATreeBoss>(Boss))
 	{
 		return Tree->IsDefeated();
+	}
+	if (const ALastBoss* Last = Cast<ALastBoss>(Boss))
+	{
+		return Last->IsDefeated();
 	}
 	return false;
 }

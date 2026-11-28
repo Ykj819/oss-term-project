@@ -48,6 +48,12 @@
 #include "Camera/PlayerCameraManager.h"
 #include "SoulsSaveGame.h"
 #include "TitleScreenWidget.h"
+#include "PhysicalMaterials/PhysicalMaterial.h"
+#include "Sound/SoundBase.h"
+#include "HAL/IConsoleManager.h"
+
+static TAutoConsoleVariable<int32> CVarFootstepDebug(TEXT("Footstep.Debug"), 0,
+	TEXT("1 = print the surface (physical material) of every player footstep on screen"));
 #include "Kismet/KismetSystemLibrary.h"
 #include "BossProgressSubsystem.h"
 #include "Styling/CoreStyle.h"
@@ -200,6 +206,34 @@ AOss_TermProjectCharacter::AOss_TermProjectCharacter()
 	if (CylinderMesh.Succeeded())
 	{
 		PotionMesh->SetStaticMesh(CylinderMesh.Object);
+	}
+
+	// footstep sounds (Export/Sounds/gen_footsteps.py -> Tools/setup_footsteps.py)
+	auto LoadSteps = [](const TCHAR* Surface, TArray<TObjectPtr<USoundBase>>& Out)
+	{
+		for (int32 i = 1; i <= 4; ++i)
+		{
+			const FString Path = FString::Printf(TEXT("/Game/Audio/Footsteps/%s/SFX_Step_%s_%02d.SFX_Step_%s_%02d"), Surface, Surface, i, Surface, i);
+			ConstructorHelpers::FObjectFinder<USoundBase> Sound(*Path);
+			if (Sound.Succeeded())
+			{
+				Out.Add(Sound.Object);
+			}
+		}
+	};
+	LoadSteps(TEXT("Grass"), FootstepGrass);
+	LoadSteps(TEXT("Dirt"), FootstepDirt);
+	LoadSteps(TEXT("Stone"), FootstepStone);
+	LoadSteps(TEXT("Snow"), FootstepSnow);
+	LoadSteps(TEXT("Leaves"), FootstepLeaves);
+	for (int32 i = 1; i <= 3; ++i)
+	{
+		const FString Path = FString::Printf(TEXT("/Game/Audio/Roll/SFX_Roll_%02d.SFX_Roll_%02d"), i, i);
+		ConstructorHelpers::FObjectFinder<USoundBase> Sound(*Path);
+		if (Sound.Succeeded())
+		{
+			RollSounds.Add(Sound.Object);
+		}
 	}
 
 	// Stick combo: slash A (right-high -> left-low), slash B (left-low -> right-high), repeated
@@ -665,6 +699,16 @@ void AOss_TermProjectCharacter::DoRoll()
 		}
 	}
 
+	// body / cloth / armour sound, follows the character (the anim's contact notifies add the surface)
+	if (RollSounds.Num() > 0)
+	{
+		if (USoundBase* Sound = RollSounds[FMath::RandRange(0, RollSounds.Num() - 1)])
+		{
+			UGameplayStatics::SpawnSoundAttached(Sound, GetRootComponent(), NAME_None, FVector::ZeroVector,
+				EAttachLocation::KeepRelativeOffset, true, RollSoundVolume, 1.f + FMath::FRandRange(-0.04f, 0.04f));
+		}
+	}
+
 	// push the character along the roll direction
 	TSharedPtr<FRootMotionSource_ConstantForce> Force = MakeShared<FRootMotionSource_ConstantForce>();
 	Force->InstanceName = TEXT("Roll");
@@ -1101,20 +1145,29 @@ void AOss_TermProjectCharacter::UpdateHandAttachments()
 	}
 }
 
-void AOss_TermProjectCharacter::ChangeBodyMesh(USkeletalMesh* NewMesh, bool bWithSmoke)
+void AOss_TermProjectCharacter::ChangeBodyMesh(USkeletalMesh* NewMesh, bool bWithSmoke, UStaticMesh* NewWeapon)
 {
-	if (!NewMesh || NewMesh == GetMesh()->GetSkeletalMeshAsset() || NewMesh == PendingBodyMesh)
+	const bool bNewBody = NewMesh && NewMesh != GetMesh()->GetSkeletalMeshAsset() && NewMesh != PendingBodyMesh;
+	const bool bNewWeapon = NewWeapon && NewWeapon != WeaponMesh && NewWeapon != PendingWeaponMesh;
+	if (!bNewBody && !bNewWeapon)
 	{
 		return;
 	}
-	if (GetMesh()->GetSkeletalMeshAsset() && NewMesh->GetSkeleton() != GetMesh()->GetSkeletalMeshAsset()->GetSkeleton())
+	if (bNewBody && GetMesh()->GetSkeletalMeshAsset() && NewMesh->GetSkeleton() != GetMesh()->GetSkeletalMeshAsset()->GetSkeleton())
 	{
 		UE_LOG(LogOss_TermProject, Warning, TEXT("'%s' Body mesh '%s' uses another skeleton (%s): the player animations would not play on it."),
 			*GetNameSafe(this), *GetNameSafe(NewMesh), *GetNameSafe(NewMesh->GetSkeleton()));
 		return;
 	}
 
-	PendingBodyMesh = NewMesh;
+	if (bNewBody)
+	{
+		PendingBodyMesh = NewMesh;
+	}
+	if (bNewWeapon)
+	{
+		PendingWeaponMesh = NewWeapon;
+	}
 	if (bWithSmoke && BodySwapDelay > 0.f)
 	{
 		// the smoke covers the body first, the new body appears inside it
@@ -1131,19 +1184,93 @@ void AOss_TermProjectCharacter::ChangeBodyMesh(USkeletalMesh* NewMesh, bool bWit
 	}
 }
 
-void AOss_TermProjectCharacter::ApplyPendingBodyMesh()
+void AOss_TermProjectCharacter::PlayFootstep(FName FootBone, float VolumeScale, bool bRollContact)
 {
-	USkeletalMesh* NewMesh = PendingBodyMesh;
-	PendingBodyMesh = nullptr;
-	if (!NewMesh)
+	UCharacterMovementComponent* Move = GetCharacterMovement();
+	if (!Move || !Move->IsMovingOnGround() || Stats->IsDead() || (bIsRolling && !bRollContact))
 	{
 		return;
 	}
-	// keeps the anim instance and the current pose (same skeleton); the new mesh's own materials + physics asset
-	GetMesh()->EmptyOverrideMaterials();
-	GetMesh()->SetSkeletalMeshAsset(NewMesh);
+
+	// under the foot (fall back to the capsule bottom if the bone is missing)
+	const FVector Foot = GetMesh()->GetBoneIndex(FootBone) != INDEX_NONE ? GetMesh()->GetBoneLocation(FootBone)
+		: GetActorLocation() - FVector(0.f, 0.f, GetCapsuleComponent()->GetScaledCapsuleHalfHeight());
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(Footstep), false, this);
+	Params.bReturnPhysicalMaterial = true;
+	FHitResult Hit;
+	if (!GetWorld()->LineTraceSingleByChannel(Hit, Foot + FVector(0.f, 0.f, 40.f), Foot - FVector(0.f, 0.f, 60.f), ECC_Visibility, Params))
+	{
+		return;
+	}
+
+	const UPhysicalMaterial* PhysMat = Hit.PhysMaterial.Get();
+	const EPhysicalSurface Surface = PhysMat ? PhysMat->SurfaceType.GetValue() : SurfaceType_Default;
+	const TArray<TObjectPtr<USoundBase>>* Set;
+	switch (Surface)
+	{
+	case SurfaceType1: Set = &FootstepGrass; break;
+	case SurfaceType2: Set = &FootstepDirt; break;
+	case SurfaceType3: Set = &FootstepStone; break;
+	case SurfaceType4: Set = &FootstepSnow; break;
+	case SurfaceType5: Set = &FootstepLeaves; break;
+	case SurfaceType6:                                   // sand: same as dirt
+	case SurfaceType7: Set = &FootstepDirt; break;       // shallow water: dirt until it has its own sounds
+	default: Set = &FootstepStone; break;                // meshes without a physical material (rocks, tunnel, bridges)
+	}
+	if (Set->Num() == 0)
+	{
+		return;
+	}
+
+	// random variant, never the same one twice in a row
+	int32 Index = FMath::RandRange(0, Set->Num() - 1);
+	if (Set->Num() > 1 && (*Set)[Index] == LastFootstepSound)
+	{
+		Index = (Index + 1 + FMath::RandRange(0, Set->Num() - 2)) % Set->Num();
+	}
+	USoundBase* Sound = (*Set)[Index];
+	LastFootstepSound = Sound;
+
+	// louder when running
+	const float Speed = GetVelocity().Size2D();
+	const float Alpha = FMath::GetMappedRangeValueClamped(FVector2D(150.f, 600.f), FVector2D(0.f, 1.f), Speed);
+	const float Volume = FMath::Lerp(FootstepVolumeWalk, FootstepVolumeRun, Alpha) * VolumeScale;
+	const float Pitch = 1.f + FMath::FRandRange(-FootstepPitchJitter, FootstepPitchJitter);
+	UGameplayStatics::PlaySoundAtLocation(this, Sound, Hit.ImpactPoint, Volume, Pitch);
+
+	if (CVarFootstepDebug.GetValueOnGameThread() && GEngine)
+	{
+		GEngine->AddOnScreenDebugMessage(-1, 1.5f, FColor::Cyan, FString::Printf(TEXT("Step %s: %s (%s) on %s"),
+			*FootBone.ToString(), *GetNameSafe(PhysMat), *GetNameSafe(Sound), *GetNameSafe(Hit.GetActor())));
+	}
+}
+
+void AOss_TermProjectCharacter::ApplyPendingBodyMesh()
+{
+	USkeletalMesh* NewMesh = PendingBodyMesh;
+	UStaticMesh* NewWeapon = PendingWeaponMesh;
+	PendingBodyMesh = nullptr;
+	PendingWeaponMesh = nullptr;
+	if (!NewMesh && !NewWeapon)
+	{
+		return;
+	}
+	if (NewMesh)
+	{
+		// keeps the anim instance and the current pose (same skeleton); the new mesh's own materials + physics asset
+		GetMesh()->EmptyOverrideMaterials();
+		GetMesh()->SetSkeletalMeshAsset(NewMesh);
+		UE_LOG(LogOss_TermProject, Log, TEXT("'%s' body mesh -> %s"), *GetNameSafe(this), *GetNameSafe(NewMesh));
+	}
+	if (NewWeapon)
+	{
+		// same proportions as the old weapon (grip, length) -> same anims; the grip below follows its length anyway
+		WeaponMesh = NewWeapon;
+		StickMesh->EmptyOverrideMaterials();
+		StickMesh->SetStaticMesh(NewWeapon);
+		UE_LOG(LogOss_TermProject, Log, TEXT("'%s' weapon -> %s"), *GetNameSafe(this), *GetNameSafe(NewWeapon));
+	}
 	UpdateHandAttachments();
-	UE_LOG(LogOss_TermProject, Log, TEXT("'%s' body mesh -> %s"), *GetNameSafe(this), *GetNameSafe(NewMesh));
 }
 
 void AOss_TermProjectCharacter::DoInteract()
@@ -1788,6 +1915,8 @@ void AOss_TermProjectCharacter::SaveAtBonfire(ABonfire* Bonfire)
 	// the body the player has now (a swap still in its smoke counts already)
 	USkeletalMesh* Body = PendingBodyMesh ? PendingBodyMesh.Get() : GetMesh()->GetSkeletalMeshAsset();
 	Save->BodyMesh = FSoftObjectPath(Body);
+	UStaticMesh* Weapon = PendingWeaponMesh ? PendingWeaponMesh.Get() : WeaponMesh.Get();
+	Save->WeaponMesh = FSoftObjectPath(Weapon);
 
 	const bool bSaved = UGameplayStatics::SaveGameToSlot(Save, USoulsSaveGame::SlotName, USoulsSaveGame::UserIndex);
 	if (GEngine)
@@ -1819,13 +1948,11 @@ void AOss_TermProjectCharacter::LoadFromSave()
 		bKnowsMainBonfire = true;
 	}
 
-	// body mesh changed by a model swap volume (no smoke on load)
-	if (Save->BodyMesh.IsValid())
+	// body mesh + weapon changed by a model swap volume (no smoke on load)
 	{
-		if (USkeletalMesh* Body = Cast<USkeletalMesh>(Save->BodyMesh.TryLoad()))
-		{
-			ChangeBodyMesh(Body, false);
-		}
+		USkeletalMesh* Body = Save->BodyMesh.IsValid() ? Cast<USkeletalMesh>(Save->BodyMesh.TryLoad()) : nullptr;
+		UStaticMesh* Weapon = Save->WeaponMesh.IsValid() ? Cast<UStaticMesh>(Save->WeaponMesh.TryLoad()) : nullptr;
+		ChangeBodyMesh(Body, false, Weapon);
 	}
 
 	// wake up in front of the saved bonfire

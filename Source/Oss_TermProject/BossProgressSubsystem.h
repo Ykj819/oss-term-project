@@ -21,12 +21,16 @@ public:
 	virtual void Initialize(FSubsystemCollectionBase& Collection) override;
 	virtual void OnWorldBeginPlay(UWorld& InWorld) override;
 
-	/** Boss ids: "Fishman", "Wolf", "Tree" */
+	/** Boss ids: "Fishman", "Wolf", "Tree" (the fence bosses), "LastBoss" (saved, but not part of the fence) */
 	void NotifyBossDefeated(FName BossId);
 
 	bool IsBossDefeated(FName BossId) const { return DefeatedBosses.Contains(BossId); }
 
-	bool AreAllBossesDefeated() const { return DefeatedBosses.Num() >= RequiredBosses; }
+	/** The three fence bosses are all dead */
+	bool AreAllBossesDefeated() const
+	{
+		return DefeatedBosses.Contains(TEXT("Fishman")) && DefeatedBosses.Contains(TEXT("Wolf")) && DefeatedBosses.Contains(TEXT("Tree"));
+	}
 
 	TArray<FName> GetDefeatedBosses() const { return DefeatedBosses.Array(); }
 

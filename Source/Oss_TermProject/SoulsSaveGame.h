@@ -54,4 +54,8 @@ public:
 	/** Player body mesh (changed by AModelSwapVolume); empty = the Blueprint's default */
 	UPROPERTY()
 	FSoftObjectPath BodyMesh;
+
+	/** Player weapon model (changed together with the body by AModelSwapVolume); empty = the default */
+	UPROPERTY()
+	FSoftObjectPath WeaponMesh;
 };
