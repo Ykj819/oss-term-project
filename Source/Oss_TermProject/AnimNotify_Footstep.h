@@ -1,6 +1,7 @@
 // Footstep anim notify: placed on the foot-contact frames of the locomotion anims (Tools/setup_footsteps.py, track
 // "Footsteps"). On the player it calls AOss_TermProjectCharacter::PlayFootstep, which traces under the foot and plays
-// the sound set of the surface's physical material (landscape: the dominant paint layer). Other owners: nothing.
+// the sound set of the surface's physical material (landscape: the dominant paint layer). AEnemyCharacter owners:
+// AEnemyCharacter::PlayFootstep (same sets, 3D, softer). Other owners: nothing.
 
 #pragma once
 

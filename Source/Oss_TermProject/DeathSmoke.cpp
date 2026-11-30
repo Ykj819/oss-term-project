@@ -1,6 +1,7 @@
 // Death "poof" smoke, see DeathSmoke.h
 
 #include "DeathSmoke.h"
+#include "CombatAudio.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/StaticMesh.h"
@@ -59,7 +60,7 @@ ADeathSmoke* ADeathSmoke::Poof(AActor* Dead)
 	return Smoke;
 }
 
-ADeathSmoke* ADeathSmoke::Burst(AActor* Target)
+ADeathSmoke* ADeathSmoke::Burst(AActor* Target, bool bSound)
 {
 	if (!Target || !Target->GetWorld())
 	{
@@ -99,6 +100,16 @@ ADeathSmoke* ADeathSmoke::Burst(AActor* Target)
 	{
 		Smoke->Start(Body);
 	}
+
+	// 'pfoomf': bigger bodies (bosses) sound deeper and louder (mannequin ~ 45 x 45 x 90 half extents = 1x)
+	if (!bSound)
+	{
+		return Smoke;
+	}
+	const FVector Extent = Body.GetExtent().ComponentMax(FVector(15.f));
+	const float BodyScale = FMath::Pow((Extent.X * Extent.Y * Extent.Z) / (45.f * 45.f * 90.f), 1.f / 3.f);
+	UCombatAudioSubsystem::Play(Dead, ECombatSound::DeathPoof, Body.GetCenter(),
+		FMath::Clamp(FMath::Sqrt(BodyScale), 0.8f, 1.6f), FMath::Clamp(1.f / FMath::Pow(BodyScale, 0.4f), 0.6f, 1.15f));
 	return Smoke;
 }
 

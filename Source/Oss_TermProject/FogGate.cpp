@@ -1,6 +1,7 @@
 // One-way boss fog gate, see FogGate.h
 
 #include "FogGate.h"
+#include "CombatAudio.h"
 #include "FishmanBoss.h"
 #include "LastBoss.h"
 #include "WolfBoss.h"
@@ -152,6 +153,11 @@ void AFogGate::SetPlayerPassing(ACharacter* Player, bool bPassing)
 		return;
 	}
 	bPlayerPassing = bPassing;
+	if (bPassing && Player)
+	{
+		// stepping into the fog
+		UCombatAudioSubsystem::Play(this, ECombatSound::FogPass, Player->GetActorLocation(), 1.f);
+	}
 	if (UCapsuleComponent* Capsule = Player ? Player->GetCapsuleComponent() : nullptr)
 	{
 		// the player's movement sweeps ignore the wall while passing; everything else still hits it

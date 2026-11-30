@@ -1,6 +1,8 @@
 // Bonfire (rest point): interact (E) to restore health, stamina and potions. Look: SM_Bonfire + flickering SM_BonfireFlame
 
 #include "Bonfire.h"
+#include "CombatAudio.h"
+#include "Components/AudioComponent.h"
 #include "Oss_TermProjectCharacter.h"
 #include "StatsComponent.h"
 #include "Oss_TermProject.h"
@@ -66,6 +68,12 @@ void ABonfire::BeginPlay()
 
 	FlameMaterial = Flame->CreateDynamicMaterialInstance(0);
 	SetFireIntensity(GetBaseIntensity());
+
+	// crackling fire (stops with the actor when it streams out)
+	if (FireSoundVolume > 0.f)
+	{
+		FireSound = UCombatAudioSubsystem::SpawnLoopAttached(Glow, ECombatSound::BonfireLoop, FireSoundVolume);
+	}
 
 	// the player remembers where the hub bonfire is (it may stream out later)
 	if (IsMainBonfire())
@@ -143,7 +151,8 @@ void ABonfire::Interact_Implementation(AActor* Interactor)
 	// sit: full health, stamina and potions, enemies reset, this becomes the respawn point
 	Player->StartResting(this);
 
-	// brief light flash as feedback
+	// brief light flash as feedback, the fire flares up
+	UCombatAudioSubsystem::Play(this, ECombatSound::BonfireRest, Glow->GetComponentLocation(), RestSoundVolume);
 	FlashStartTime = GetWorld()->GetTimeSeconds();
 	SetFireIntensity(RestFlashIntensity);
 	GetWorldTimerManager().SetTimer(FlashTimer, this, &ABonfire::UpdateFlash, 1.f / 60.f, true);

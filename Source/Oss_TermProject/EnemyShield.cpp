@@ -25,6 +25,10 @@ AEnemyShield::AEnemyShield()
 
 	// hits don't make it flinch: the pause after the rush is the opening, not the hit
 	bFlinchOnHit = false;
+	// shield rush: a low rush of air as it starts the dash
+	SetSwingSound(ECombatSound::SwingHeavy, 0.6f, 1.1f);
+	FootstepVolume = 0.7f;		// carries an iron shield
+	FootstepPitch = 0.95f;
 
 	bTintBody = true;
 	BodyTint = FLinearColor(0.5f, 0.45f, 0.42f);	// same plush bear, darker
@@ -112,7 +116,8 @@ float AEnemyShield::TakeDamage(float DamageAmount, FDamageEvent const& DamageEve
 		const float CosAngle = FVector::DotProduct(ToAttacker.GetSafeNormal(), Forward.GetSafeNormal());
 		if (!ToAttacker.IsNearlyZero() && CosAngle >= FMath::Cos(FMath::DegreesToRadians(BlockHalfAngle)))
 		{
-			// blocked: shield flashes, no damage
+			// blocked: shield clangs and flashes, no damage
+			UCombatAudioSubsystem::Play(this, ECombatSound::ShieldBlock, Shield ? Shield->GetComponentLocation() : GetActorLocation());
 			if (ShieldMID)
 			{
 				ShieldMID->SetVectorParameterValue(TEXT("Color"), BlockFlashColor);

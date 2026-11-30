@@ -45,6 +45,10 @@ class ATreeBoss : public ACharacter
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components", meta = (AllowPrivateAccess = "true"))
 	UStatsComponent* Stats;
 
+	/** Music, groan, storm wind loop, victory (BossAudioComponent.h) */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components", meta = (AllowPrivateAccess = "true"))
+	class UBossAudioComponent* BossAudio;
+
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components", meta = (AllowPrivateAccess = "true"))
 	UMeleeHitComponent* MeleeHit;
 
@@ -141,6 +145,8 @@ protected:
 	/** Leaf storm: number of leaves, and how strong the view effect gets (0..1) */
 	UPROPERTY(EditAnywhere, Category="Boss|Phase 2", meta = (ClampMin = 0, ClampMax = 2000)) int32 StormLeafCount = 400;
 	UPROPERTY(EditAnywhere, Category="Boss|Phase 2", meta = (ClampMin = 0, ClampMax = 1)) float StormIntensity = 1.f;
+	/** Storm wind loop volume at full storm (2D, follows StormWeight) */
+	UPROPERTY(EditAnywhere, Category="Boss|Phase 2", meta = (ClampMin = 0)) float StormWindVolume = 0.8f;
 
 	// ---- Damage ----
 

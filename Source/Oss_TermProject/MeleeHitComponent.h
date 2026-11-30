@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "Components/ActorComponent.h"
+#include "CombatAudio.h"
 #include "MeleeHitComponent.generated.h"
 
 /** A segment on a component (optionally at a socket/bone) swept as a capsule of spheres */
@@ -67,6 +68,26 @@ public:
 	/** Draws the swept spheres */
 	UPROPERTY(EditAnywhere, Category="Melee")
 	bool bDebugDraw = false;
+
+	/** Whoosh played when a hit window opens (the fast part of the swing). Owners may change it per attack */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Melee|Sound")
+	ECombatSound SwingSound = ECombatSound::None;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Melee|Sound")
+	float SwingVolume = 1.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Melee|Sound")
+	float SwingPitch = 1.f;
+
+	/** Played at the impact point when a hit actually does damage (blocked hits make their own sound) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Melee|Sound")
+	ECombatSound HitSound = ECombatSound::None;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Melee|Sound")
+	float HitVolume = 1.f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Melee|Sound")
+	float HitPitch = 1.f;
 
 protected:
 

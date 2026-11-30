@@ -5,6 +5,7 @@
 #include "StatsComponent.h"
 #include "BossHealthBar.h"
 #include "MeleeHitComponent.h"
+#include "BossAudioComponent.h"
 #include "BossWeatherComponent.h"
 #include "Oss_TermProjectCharacter.h"
 #include "Oss_TermProject.h"
@@ -72,6 +73,12 @@ AFishmanBoss::AFishmanBoss()
 	Movement->MaxWalkSpeed = WalkSpeed;
 
 	Stats = CreateDefaultSubobject<UStatsComponent>(TEXT("Stats"));
+
+	BossAudio = CreateDefaultSubobject<UBossAudioComponent>(TEXT("BossAudio"));
+	BossAudio->Voice = ECombatSound::FishRoar;
+	BossAudio->StepSound = ECombatSound::HeavyStep;
+	BossAudio->StepDistance = 260.f;		// 2x mannequin stride
+	BossAudio->StepVolume = 1.3f;
 	MeleeHit = CreateDefaultSubobject<UMeleeHitComponent>(TEXT("MeleeHit"));
 	MeleeHit->IgnoreTags.Add(TEXT("Enemy"));
 
@@ -257,6 +264,7 @@ void AFishmanBoss::Tick(float DeltaSeconds)
 void AFishmanBoss::Engage()
 {
 	ShowHealthBar(true);
+	BossAudio->StartFight();
 	Decide();
 }
 
@@ -421,12 +429,16 @@ void AFishmanBoss::ScheduleHitWindow(EFishmanAction Action, float AnimLength)
 		Shapes.Add(Sphere(NAME_None, FVector(0.f, 60.f, 10.f), 75.f * BossScale));
 		Window = SlamHitWindow;
 		Damage = SlamDamage;
+		MeleeHit->SwingSound = ECombatSound::BossSlam;		// impact as the window opens (fists hit the ground)
+		MeleeHit->SwingVolume = 1.5f;
 		break;
 	case EFishmanAction::JumpSlam:
 		// shockwave all around the landing spot
 		Shapes.Add(Sphere(NAME_None, FVector(0.f, 0.f, 20.f), JumpSlamRadius));
 		Window = JumpSlamHitWindow;
 		Damage = JumpSlamDamage;
+		MeleeHit->SwingSound = ECombatSound::BossSlamBig;
+		MeleeHit->SwingVolume = 1.8f;
 		break;
 	case EFishmanAction::StompRight:
 	case EFishmanAction::StompLeft:
@@ -435,6 +447,8 @@ void AFishmanBoss::ScheduleHitWindow(EFishmanAction Action, float AnimLength)
 		Shapes.Add(Sphere(Foot, FVector::ZeroVector, 65.f * BossScale));
 		Window = StompHitWindow;
 		Damage = StompDamage;
+		MeleeHit->SwingSound = ECombatSound::BossStomp;
+		MeleeHit->SwingVolume = 1.4f;
 		break;
 	}
 	default:
@@ -521,6 +535,7 @@ float AFishmanBoss::TakeDamage(float DamageAmount, FDamageEvent const& DamageEve
 	{
 		bPhaseTwo = true;
 		Weather->SetWeatherActive(true);
+		BossAudio->PlayVoice(1.2f);
 		if (GEngine)
 		{
 			GEngine->AddOnScreenDebugMessage(-1, 3.f, FColor(255, 120, 40), FString::Printf(TEXT("%s is enraged"), *BossName.ToString()), true, FVector2D(2.f, 2.f));
@@ -533,6 +548,7 @@ void AFishmanBoss::HandleDeath(AActor* DamageCauser)
 {
 	Weather->SetWeatherActive(false);	// the rain stops slowly
 	State = EFishmanState::Dead;
+	BossAudio->EndFight(true);
 	if (UBossProgressSubsystem* Progress = GetWorld()->GetSubsystem<UBossProgressSubsystem>())
 	{
 		Progress->NotifyBossDefeated(TEXT("Fishman"));
@@ -611,6 +627,7 @@ void AFishmanBoss::ResetBoss()
 
 	Stats->RestoreAll();
 	bPhaseTwo = false;
+	BossAudio->EndFight(false);
 	Weather->SetWeatherActive(false, true);
 	QueuedAction = EFishmanAction::None;
 	CurrentAction = EFishmanAction::None;

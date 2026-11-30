@@ -2,6 +2,7 @@
 
 #include "SummonedWeapon.h"
 #include "DeathSmoke.h"
+#include "CombatAudio.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/DirectionalLightComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -20,6 +21,12 @@ bool ASummonedWeapon::bDebugHits = false;
 
 namespace
 {
+	/** the move's clock T (already advanced by Dt this frame) passed Edge this frame: one-shot sound cues */
+	bool Crossed(float T, float Dt, float Edge)
+	{
+		return Dt > 0.f && T >= Edge && T - Dt < Edge;
+	}
+
 	// all times in seconds at Speed 1
 	constexpr float AppearTime = 0.35f;
 	constexpr float ArrowAppearTime = 0.15f;
@@ -234,7 +241,10 @@ void ASummonedWeapon::BeginPlay()
 	// first pose, then the smoke around it, then fade in from nothing
 	Age = 0.f;
 	Tick(0.f);
-	ADeathSmoke::Burst(this);
+	ADeathSmoke::Burst(this, false);
+	// glassy 'shing' as it forms (sword rain / arrows come in groups: quieter each)
+	const bool bGroup = Spec.Move == ESummonMove::SwordRain || Spec.Move == ESummonMove::Arrow;
+	UCombatAudioSubsystem::Play(this, ECombatSound::WeaponAppear, GetActorLocation(), bGroup ? 0.55f : 1.f, bGroup ? 1.1f : 0.9f);
 	SetFade(0.f);
 	SetGlow(1.f);
 }
@@ -458,6 +468,10 @@ void ASummonedWeapon::TickSwordSweep(float T, float DeltaSeconds)
 	const float Wind = SweepWindup + Spec.Delay;
 	float Angle;
 	bool bStriking = false;
+	if (Crossed(T, DeltaSeconds, Wind))
+	{
+		UCombatAudioSubsystem::Play(this, ECombatSound::BladeSweep, GetActorLocation(), 1.5f);
+	}
 	if (T < Wind)
 	{
 		Angle = FMath::Lerp(SweepStartAngle, SweepPullAngle, Smooth(T / Wind));
@@ -502,6 +516,10 @@ void ASummonedWeapon::TickSwordRain(float T, float DeltaSeconds)
 	const float Hover = RainHover + Spec.Delay;
 	const float FinalHeight = SwordBlade1 * Spec.Scale - RainBury;		// grip height when the tip is buried
 	float Height;
+	if (Crossed(T, DeltaSeconds, Hover))
+	{
+		UCombatAudioSubsystem::Play(this, ECombatSound::SwordWhistle, GetActorLocation(), 0.7f);
+	}
 	if (T < Hover)
 	{
 		Height = RainHeight + 25.f * FMath::Sin(T * 3.f + Point.X * 0.01f);
@@ -524,6 +542,7 @@ void ASummonedWeapon::TickSwordRain(float T, float DeltaSeconds)
 		{
 			bImpactDone = true;
 			HideWarning();
+			UCombatAudioSubsystem::Play(this, ECombatSound::BladeImpact, Ground, 1.f);
 			Place(Ground + FVector(0.f, 0.f, Height), -FVector::UpVector, Dir);
 			FVector A, B;
 			Segment(SwordBlade0 + 120.f, SwordBlade1, A, B);
@@ -553,6 +572,10 @@ void ASummonedWeapon::TickSpear(float T, float DeltaSeconds)
 	const FVector Side = Perpendicular(Dir);
 	float Offset;
 	bool bStriking = false;
+	if (Crossed(T, DeltaSeconds, Aim + SpearPause))
+	{
+		UCombatAudioSubsystem::Play(this, ECombatSound::SpearThrust, GetActorLocation(), 1.4f);
+	}
 	if (T < Aim)
 	{
 		if (DeltaSeconds > 0.f)
@@ -620,6 +643,11 @@ void ASummonedWeapon::TickAxe(float T, float DeltaSeconds)
 
 	float Theta;		// deg from straight up toward Dir
 	bool bStriking = false;
+	if (Crossed(T, DeltaSeconds, Aim + AxePause))
+	{
+		// the head coming down: a deep heavy swing
+		UCombatAudioSubsystem::Play(this, ECombatSound::SwingHeavy, Point + FVector(0.f, 0.f, 200.f), 1.4f, 0.55f);
+	}
 	if (T < Aim)
 	{
 		Theta = FMath::Lerp(-25.f, -80.f, Smooth(T / Aim));
@@ -643,6 +671,7 @@ void ASummonedWeapon::TickAxe(float T, float DeltaSeconds)
 		{
 			bImpactDone = true;
 			HideWarning();
+			UCombatAudioSubsystem::Play(this, ECombatSound::AxeChop, Point, 1.6f);
 			AreaHit(Point, AxeRadius * Spec.Scale);
 		}
 		SetGlow(FMath::Lerp(2.5f, 1.f, Smooth((T - Aim - AxePause - AxeChop) / 0.5f)));
@@ -713,6 +742,7 @@ void ASummonedWeapon::TickArrow(float T, float DeltaSeconds)
 	{
 		// exact aim at the moment it leaves (no homing afterwards: roll sideways)
 		bLocked = true;
+		UCombatAudioSubsystem::Play(this, ECombatSound::ArrowWhiz, GetActorLocation(), 0.9f);
 		const FVector Want = (TargetCenter() - GetActorLocation()).GetSafeNormal();
 		if (!Want.IsNearlyZero())
 		{
@@ -734,6 +764,7 @@ void ASummonedWeapon::TickArrow(float T, float DeltaSeconds)
 	{
 		Place(Hit.ImpactPoint - TipOff + Dir * 25.f, Dir, Perpendicular(Dir));
 		bStuck = true;
+		UCombatAudioSubsystem::Play(this, ECombatSound::ArrowImpact, Hit.ImpactPoint, 0.9f);
 	}
 	else
 	{

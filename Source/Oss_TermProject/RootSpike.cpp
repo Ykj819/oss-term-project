@@ -1,6 +1,7 @@
 // Root spike for the tree boss.
 
 #include "RootSpike.h"
+#include "CombatAudio.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
@@ -94,6 +95,9 @@ void ARootSpike::BeginPlay()
 		SpikeTargets.Add(T);
 
 	}
+
+	// ground rumbles under the warning disc (the sound is ~1.05 s long: pitched to end as the spikes come out)
+	UCombatAudioSubsystem::Play(this, ECombatSound::RootRumble, GetActorLocation(), 1.2f, FMath::Clamp(1.05f / FMath::Max(WarnTime, 0.1f), 0.8f, 1.4f));
 }
 
 void ARootSpike::Tick(float DeltaSeconds)
@@ -114,6 +118,11 @@ void ARootSpike::Tick(float DeltaSeconds)
 	}
 
 	const float SpikeAge = Age - WarnTime;
+	if (SpikeAge - DeltaSeconds < 0.f)
+	{
+		// first frame of the rise
+		UCombatAudioSubsystem::Play(this, ECombatSound::RootBurst, GetActorLocation(), 1.4f);
+	}
 	float Extent;
 	if (SpikeAge < RiseTime)
 	{

@@ -91,6 +91,17 @@ protected:
 	UPROPERTY(Transient)
 	TObjectPtr<class UMaterialInstanceDynamic> FlameMaterial;
 
+	/** Crackling fire loop volume (3D, short range). 0 = silent */
+	UPROPERTY(EditAnywhere, Category="Bonfire|Sound", meta = (ClampMin = 0))
+	float FireSoundVolume = 1.f;
+
+	/** The fire flaring up when the player sits down */
+	UPROPERTY(EditAnywhere, Category="Bonfire|Sound", meta = (ClampMin = 0))
+	float RestSoundVolume = 1.f;
+
+	UPROPERTY(Transient)
+	TObjectPtr<class UAudioComponent> FireSound;
+
 	/** Light intensity and flame glow together (flame follows the light's ratio to GlowIntensity) */
 	void SetFireIntensity(float LightIntensity);
 

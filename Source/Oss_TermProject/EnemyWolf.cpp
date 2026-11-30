@@ -4,6 +4,7 @@
 #include "EnemyWolf.h"
 #include "StatsComponent.h"
 #include "MeleeHitComponent.h"
+#include "BossAudioComponent.h"
 #include "Oss_TermProject.h"
 #include "Animation/AnimInstance.h"
 #include "Animation/AnimMontage.h"
@@ -53,6 +54,16 @@ AEnemyWolf::AEnemyWolf()
 	HealthBarSize = FVector2D(80.f, 6.f);
 	HitStaggerTime = 0.4f;
 	BaseEyeHeight = 60.f;
+	// leaping bite: quick whoosh as the jaws open
+	SetSwingSound(ECombatSound::SwingFist, 0.8f, 1.f);
+
+	// wolf anims have no footstep notifies: paw steps by distance run (only the step part of the boss audio is used)
+	UBossAudioComponent* Steps = CreateDefaultSubobject<UBossAudioComponent>(TEXT("PawSteps"));
+	Steps->Music = ECombatSound::None;
+	Steps->StepSound = ECombatSound::EnemyStep;		// soft pads, no claw clicks
+	Steps->StepDistance = 120.f;
+	Steps->StepVolume = 0.55f;
+	Steps->StepPitch = 1.2f;
 }
 
 void AEnemyWolf::BeginPlay()

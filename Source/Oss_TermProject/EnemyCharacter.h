@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Character.h"
+#include "CombatAudio.h"
 #include "EnemyCharacter.generated.h"
 
 class UStatsComponent;
@@ -57,9 +58,22 @@ public:
 	/** Resets every enemy in the world (resting at a bonfire, player respawn) */
 	static void ResetAllEnemies(const UObject* WorldContext);
 
+	/** Footstep from the locomotion anims' UAnimNotify_Footstep (player's surface sets, 3D) */
+	void PlayFootstep(FName FootBone, float VolumeScale = 1.f);
+
+	/** Footstep loudness / pitch (plush: soft and a little high; big ones lower) */
+	UPROPERTY(EditAnywhere, Category="Enemy|Sound", meta = (ClampMin = 0))
+	float FootstepVolume = 0.55f;
+
+	UPROPERTY(EditAnywhere, Category="Enemy|Sound", meta = (ClampMin = 0.1))
+	float FootstepPitch = 1.1f;
+
 protected:
 
 	virtual void BeginPlay() override;
+
+	/** Whoosh the melee hit component plays when an attack's hit window opens (combat sounds, CombatAudio.h) */
+	void SetSwingSound(ECombatSound Sound, float Pitch = 1.f, float Volume = 1.f);
 
 	// ---- Senses / movement ----
 

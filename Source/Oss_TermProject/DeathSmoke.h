@@ -29,7 +29,7 @@ public:
 	static ADeathSmoke* Poof(AActor* Dead);
 
 	/** The same smoke over the actor's visible body, but the actor stays as it is (e.g. the player's model swap) */
-	static ADeathSmoke* Burst(AActor* Target);
+	static ADeathSmoke* Burst(AActor* Target, bool bSound = true);
 
 	virtual void Tick(float DeltaSeconds) override;
 

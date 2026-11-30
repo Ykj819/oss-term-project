@@ -81,6 +81,14 @@ public:
 	UPROPERTY(EditAnywhere, Category="Weather")
 	FVector2D Wind = FVector2D(120.f, 60.f);
 
+	/** Rain only: looping rain sound (2D, fades with the weather). 0 = silent */
+	UPROPERTY(EditAnywhere, Category="Weather", meta = (ClampMin = 0))
+	float RainVolume = 0.9f;
+
+	/** Snow only: looping blizzard wind (2D, fades with the weather). 0 = silent */
+	UPROPERTY(EditAnywhere, Category="Weather", meta = (ClampMin = 0))
+	float SnowWindVolume = 0.8f;
+
 protected:
 
 	virtual void BeginPlay() override;
@@ -95,6 +103,12 @@ protected:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UTexture2D> FrostTexture;
+
+	/** Weather loop (RainLoop / SnowWind), volume = Weight * RainVolume / SnowWindVolume */
+	UPROPERTY(Transient)
+	TObjectPtr<class UAudioComponent> RainSound;
+
+	void UpdateRainSound();
 
 	TSharedPtr<SImage> FrostImage;
 	TSharedPtr<struct FSlateBrush> FrostBrush;

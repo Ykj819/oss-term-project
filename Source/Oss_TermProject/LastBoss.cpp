@@ -3,6 +3,7 @@
 #include "LastBoss.h"
 #include "SummonedWeapon.h"
 #include "DeathSmoke.h"
+#include "BossAudioComponent.h"
 #include "StatsComponent.h"
 #include "BossHealthBar.h"
 #include "BossProgressSubsystem.h"
@@ -65,6 +66,13 @@ ALastBoss::ALastBoss()
 	Movement->MaxWalkSpeed = WalkSpeed;
 
 	Stats = CreateDefaultSubobject<UStatsComponent>(TEXT("Stats"));
+
+	BossAudio = CreateDefaultSubobject<UBossAudioComponent>(TEXT("BossAudio"));
+	BossAudio->MusicVolume = 0.6f;
+	BossAudio->StepSound = ECombatSound::HeavyStep;		// boots under the long dress, quiet
+	BossAudio->StepDistance = 150.f;
+	BossAudio->StepVolume = 0.45f;
+	BossAudio->StepPitch = 1.5f;
 
 	SummonAnim = TSoftObjectPtr<UAnimSequenceBase>(FSoftObjectPath(TEXT("/Game/Characters/LastBoss/Anims/MM_LastBoss_Summon.MM_LastBoss_Summon")));
 
@@ -227,6 +235,7 @@ void ALastBoss::Tick(float DeltaSeconds)
 void ALastBoss::Engage()
 {
 	ShowHealthBar(true);
+	BossAudio->StartFight();
 	Decide();
 }
 
@@ -327,6 +336,11 @@ void ALastBoss::StartCast(ELastBossAttack Attack)
 	const float Now = GetWorld()->GetTimeSeconds();
 	CastStartTime = Now;
 	CastSummonTime = Now + Length * SummonFraction;
+
+	// magic gathering in the hand; the sound peaks at 0.85 s -> pitched so the peak lands on the summon
+	const float ToSummon = FMath::Max(Length * SummonFraction, 0.05f);
+	UCombatAudioSubsystem::Play(this, ECombatSound::SummonCast, GetMesh()->GetSocketLocation(TEXT("hand_r")), 1.3f,
+		FMath::Clamp(0.85f / ToSummon, 0.6f, 1.6f));
 
 	FTimerManager& Timers = GetWorldTimerManager();
 	Timers.SetTimer(SummonTimer, this, &ALastBoss::SummonWeapons, FMath::Max(Length * SummonFraction, 0.05f), false);
@@ -540,6 +554,7 @@ float ALastBoss::TakeDamage(float DamageAmount, FDamageEvent const& DamageEvent,
 void ALastBoss::HandleDeath(AActor* DamageCauser)
 {
 	State = ELastBossState::Dead;
+	BossAudio->EndFight(true);
 	if (UBossProgressSubsystem* Progress = GetWorld()->GetSubsystem<UBossProgressSubsystem>())
 	{
 		Progress->NotifyBossDefeated(BossId);
@@ -603,6 +618,7 @@ void ALastBoss::ResetBoss()
 
 	Stats->RestoreAll();
 	bPhaseTwo = false;
+	BossAudio->EndFight(false);
 	CurrentAttack = ELastBossAttack::None;
 	LastAttack = ELastBossAttack::None;
 	SameAttackCount = 0;

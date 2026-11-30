@@ -255,6 +255,7 @@ void AEnemyRanged::ReleaseRock()
 
 	const FVector Start = HeldRock->GetComponentLocation();
 	const float GravityZ = GetWorld()->GetGravityZ() * RockGravityScale;
+	UCombatAudioSubsystem::Play(this, ECombatSound::SwingFist, Start, 1.f, 0.9f);
 
 	// aim at the chest, partly leading a moving target
 	const FVector PlayerVelocity = Player->GetVelocity();

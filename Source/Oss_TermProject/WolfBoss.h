@@ -46,6 +46,10 @@ class AWolfBoss : public ACharacter
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components", meta = (AllowPrivateAccess = "true"))
 	UStatsComponent* Stats;
 
+	/** Music, growl, footsteps, victory (BossAudioComponent.h) */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components", meta = (AllowPrivateAccess = "true"))
+	class UBossAudioComponent* BossAudio;
+
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components", meta = (AllowPrivateAccess = "true"))
 	UMeleeHitComponent* MeleeHit;
 

@@ -28,6 +28,15 @@ void UMeleeHitComponent::BeginHitWindow(const TArray<FMeleeHitShape>& Shapes, fl
 	if (bWindowOpen)
 	{
 		GetPoints(PreviousPoints);
+
+		// whoosh at the weapon / fist
+		if (SwingSound != ECombatSound::None && PreviousPoints.Num() > 0)
+		{
+			const FVector At = PreviousPoints[PreviousPoints.Num() / 2].IsZero() && GetOwner() ? GetOwner()->GetActorLocation() : PreviousPoints[PreviousPoints.Num() / 2];
+			UCombatAudioSubsystem::Play(this, SwingSound, At, SwingVolume, SwingPitch);
+		}
+
+
 		// catch targets already touching the weapon when the window opens
 		SweepAndDamage(PreviousPoints, PreviousPoints);
 	}
@@ -140,7 +149,13 @@ void UMeleeHitComponent::SweepAndDamage(const TArray<FVector>& From, const TArra
 			}
 
 			AlreadyHit.Add(HitActor);
-			UGameplayStatics::ApplyDamage(HitActor, WindowDamage, InstigatorController, Owner, UDamageType::StaticClass());
+			const float Taken = UGameplayStatics::ApplyDamage(HitActor, WindowDamage, InstigatorController, Owner, UDamageType::StaticClass());
+			if (Taken > 0.f && HitSound != ECombatSound::None)
+			{
+				// a sweep that starts inside the target has no real impact point
+				const FVector At = Hit.bStartPenetrating ? FMath::Lerp(To[i], HitActor->GetActorLocation(), 0.3f) : FVector(Hit.ImpactPoint);
+				UCombatAudioSubsystem::Play(this, HitSound, At, HitVolume, HitPitch);
+			}
 			OnHit.Broadcast(HitActor, WindowDamage, Hit);
 		}
 	}

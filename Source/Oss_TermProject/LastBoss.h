@@ -49,6 +49,10 @@ class ALastBoss : public ACharacter
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components", meta = (AllowPrivateAccess = "true"))
 	UStatsComponent* Stats;
 
+	/** Music, victory (BossAudioComponent.h) */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components", meta = (AllowPrivateAccess = "true"))
+	class UBossAudioComponent* BossAudio;
+
 public:
 
 	ALastBoss();

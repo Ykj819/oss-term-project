@@ -74,6 +74,8 @@ AEnemyCharacter::AEnemyCharacter()
 
 	MeleeHit = CreateDefaultSubobject<UMeleeHitComponent>(TEXT("MeleeHit"));
 	MeleeHit->IgnoreTags.Add(TEXT("Enemy"));
+	// plush brawler: a slightly deeper fist whoosh than the player's (the hit on the player is the player's own sound)
+	SetSwingSound(ECombatSound::SwingFist, 0.85f, 1.f);
 
 	// health bar
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> CubeMesh(TEXT("/Engine/BasicShapes/Cube.Cube"));
@@ -147,6 +149,26 @@ void AEnemyCharacter::BeginPlay()
 			}
 		}
 	}
+}
+
+void AEnemyCharacter::PlayFootstep(FName FootBone, float VolumeScale)
+{
+	if (State == EEnemyState::Dead || IsHidden() || !GetCharacterMovement()->IsMovingOnGround())
+	{
+		return;
+	}
+	// soft padded thump only (the player's surface sets have grit / rattle the plush enemies shouldn't make); louder running
+	const float Run = FMath::GetMappedRangeValueClamped(FVector2D(150.f, 600.f), FVector2D(0.7f, 1.f), GetVelocity().Size2D());
+	const FVector Foot = GetMesh()->GetBoneIndex(FootBone) != INDEX_NONE ? GetMesh()->GetBoneLocation(FootBone)
+		: GetActorLocation() - FVector(0.f, 0.f, GetCapsuleComponent()->GetScaledCapsuleHalfHeight());
+	UCombatAudioSubsystem::Play(this, ECombatSound::EnemyStep, Foot, FootstepVolume * VolumeScale * Run, FootstepPitch);
+}
+
+void AEnemyCharacter::SetSwingSound(ECombatSound Sound, float Pitch, float Volume)
+{
+	MeleeHit->SwingSound = Sound;
+	MeleeHit->SwingPitch = Pitch;
+	MeleeHit->SwingVolume = Volume;
 }
 
 APawn* AEnemyCharacter::GetPlayer() const
@@ -311,6 +333,8 @@ void AEnemyCharacter::StartAttack()
 	const FVector2D Window = bHeavy ? HeavyAttackHitWindow : AttackHitWindow;
 	const float Damage = bHeavy ? HeavyAttackDamage : AttackDamage;
 	MeleeHit->EndHitWindow();
+	// fist attacks: the charged punch gets a bigger whoosh
+	SetSwingSound(bHeavy ? ECombatSound::SwingHeavy : ECombatSound::SwingFist, bHeavy ? 1.15f : 0.85f, bHeavy ? 1.1f : 1.f);
 	GetWorldTimerManager().SetTimer(HitWindowStartTimer, FTimerDelegate::CreateWeakLambda(this, [this, Shapes, Damage]()
 	{
 		MeleeHit->BeginHitWindow(Shapes, Damage);

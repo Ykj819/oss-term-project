@@ -2,6 +2,8 @@
 // particles (instanced engine shapes around the player). Snow for the wolf, rain for the fishman.
 
 #include "BossWeatherComponent.h"
+#include "CombatAudio.h"
+#include "Components/AudioComponent.h"
 #include "Components/DirectionalLightComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "UObject/UObjectIterator.h"
@@ -36,8 +38,36 @@ void UBossWeatherComponent::BeginPlay()
 	SetupParticles();
 }
 
+void UBossWeatherComponent::UpdateRainSound()
+{
+	// rain: RainLoop, snow: howling blizzard
+	const float Volume = Weight * (Weather == EBossWeather::Rain ? RainVolume : SnowWindVolume);
+	if (Volume <= 0.001f)
+	{
+		if (RainSound)
+		{
+			RainSound->Stop();
+			RainSound = nullptr;
+		}
+		return;
+	}
+	if (!RainSound)
+	{
+		RainSound = UCombatAudioSubsystem::SpawnLoop2D(this, Weather == EBossWeather::Rain ? ECombatSound::RainLoop : ECombatSound::SnowWind, Volume);
+	}
+	else
+	{
+		RainSound->SetVolumeMultiplier(Volume);
+	}
+}
+
 void UBossWeatherComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+	if (RainSound)
+	{
+		RainSound->Stop();
+		RainSound = nullptr;
+	}
 	ShowFrost(false);
 	Super::EndPlay(EndPlayReason);
 }
@@ -196,6 +226,7 @@ void UBossWeatherComponent::SetWeatherActive(bool bActive, bool bInstant)
 			}
 			ShowFrost(false);
 		}
+		UpdateRainSound();
 	}
 }
 
@@ -235,6 +266,7 @@ void UBossWeatherComponent::TickComponent(float DeltaTime, ELevelTick TickType, 
 		return;		// idle
 	}
 	Weight = FMath::FInterpConstantTo(Weight, Target, DeltaTime, 1.f / FMath::Max(FadeTime, 0.1f));
+	UpdateRainSound();
 
 	if (PostProcess)
 	{

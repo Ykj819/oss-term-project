@@ -52,6 +52,10 @@ class AOss_TermProjectCharacter : public ACharacter
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components", meta = (AllowPrivateAccess = "true"))
 	class UInteractionComponent* Interaction;
 
+	/** Outdoor / cave ambience + cave reverb (AmbienceComponent.h) */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components", meta = (AllowPrivateAccess = "true"))
+	class UAmbienceComponent* Ambience;
+
 	/** Health and stamina */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components", meta = (AllowPrivateAccess = "true"))
 	class UStatsComponent* Stats;
@@ -287,7 +291,14 @@ protected:
 	FTimerHandle HitWindowEndTimer;
 
 	/** Opens the hit window for the part Window (0..1) of an animation of length AnimLength started at StartTime with PlayRate */
-	void ScheduleHitWindow(FVector2D Window, float AnimLength, float StartTime, float PlayRate, float Damage, bool bStick);
+	void ScheduleHitWindow(FVector2D Window, float AnimLength, float StartTime, float PlayRate, float Damage, bool bStick, bool bHeavy = false);
+
+	/** The weapon in hand is metal (iron sword): clangs instead of wooden knocks. Decided by the mesh name ("Iron") */
+	bool IsMetalWeapon() const;
+
+	/** Combat sound volume multiplier for everything the player's own actions make (swings, hits, guard, hurt) */
+	UPROPERTY(EditAnywhere, Category="Sound", meta = (ClampMin = 0))
+	float CombatSoundVolume = 1.f;
 
 	/** Closes the hit window and cancels a pending one */
 	void CancelHitWindow();
@@ -708,6 +719,10 @@ protected:
 
 	TSharedPtr<class SWidget> TitleScreen;
 
+	/** Title screen music (placeholder loop, UI sound so it plays while paused); fades out on Continue */
+	UPROPERTY(Transient)
+	TObjectPtr<class UAudioComponent> TitleMusic;
+
 	/** Pauses the game and shows Continue / New Game / Quit */
 	void ShowTitleScreen();
 
@@ -808,6 +823,17 @@ protected:
 
 	virtual void BeginPlay() override;
 
+	/** Landing: both feet's surface steps, louder the harder the fall, plus a body thud on big drops */
+	virtual void Landed(const FHitResult& Hit) override;
+
+	/** Falls slower than this (cm/s, downward) make no landing sound */
+	UPROPERTY(EditAnywhere, Category="Footsteps", meta = (ClampMin = 0))
+	float LandingMinSpeed = 250.f;
+
+	/** At / above this fall speed the landing is at its loudest and adds a body thud */
+	UPROPERTY(EditAnywhere, Category="Footsteps", meta = (ClampMin = 0))
+	float LandingHeavySpeed = 900.f;
+
 	virtual void Tick(float DeltaSeconds) override;
 
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
@@ -836,7 +862,13 @@ public:
 	/** Traces down under FootBone and plays a random sound of the surface hit (physical material surface type:
 	 *  1 Grass, 2 Dirt, 3 Stone, 4 Snow, 5 Leaves, 6 Sand = dirt sounds, 7 Water = dirt sounds, Default = stone).
 	 *  Console "Footstep.Debug 1" prints the surface of every step. While rolling only bRollContact steps play. */
-	void PlayFootstep(FName FootBone, float VolumeScale = 1.f, bool bRollContact = false);
+	void PlayFootstep(FName FootBone, float VolumeScale = 1.f, bool bRollContact = false, bool bLanding = false);
+
+	/** Surface sound set for a physical surface type (the player's footstep sets) */
+	const TArray<TObjectPtr<class USoundBase>>& GetFootstepSet(EPhysicalSurface Surface) const;
+
+	/** Footstep of any character (enemies): traces under FootBone, plays the player's surface set in 3D */
+	static void PlayCharacterFootstep(class ACharacter* Who, FName FootBone, float Volume, float Pitch);
 
 	/** Body / cloth / armour sound of the dive roll (timed to MM_Roll_Fwd; surface-neutral, the roll anim's contact
 	 *  notifies add the surface). Random one per roll. Export/Sounds/gen_roll_sound.py */
@@ -884,7 +916,7 @@ public:
 
 	/** Adds (or with a negative amount, spends) souls */
 	UFUNCTION(BlueprintCallable, Category="Souls")
-	void AddSouls(int32 Amount);
+	void AddSouls(int32 Amount, bool bPlaySound = true);
 
 	UFUNCTION(BlueprintPure, Category="Souls")
 	int32 GetSouls() const { return Souls; }

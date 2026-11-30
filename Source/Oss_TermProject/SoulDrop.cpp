@@ -1,6 +1,7 @@
 // Souls left behind where the player died: walk into it to get them back
 
 #include "SoulDrop.h"
+#include "CombatAudio.h"
 #include "Oss_TermProjectCharacter.h"
 #include "StatsComponent.h"
 #include "Oss_TermProject.h"
@@ -104,7 +105,8 @@ bool ASoulDrop::TryPickup(AActor* Actor)
 		return false;
 	}
 
-	Player->AddSouls(Amount);
+	Player->AddSouls(Amount, false);
+	UCombatAudioSubsystem::Play2D(this, ECombatSound::SoulRetrieve);
 
 	if (GEngine)
 	{

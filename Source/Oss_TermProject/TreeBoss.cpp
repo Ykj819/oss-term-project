@@ -6,6 +6,7 @@
 #include "StatsComponent.h"
 #include "BossHealthBar.h"
 #include "MeleeHitComponent.h"
+#include "BossAudioComponent.h"
 #include "Oss_TermProjectCharacter.h"
 #include "Oss_TermProject.h"
 #include "AIController.h"
@@ -68,6 +69,10 @@ ATreeBoss::ATreeBoss()
 	GetCharacterMovement()->MaxWalkSpeed = 0.f;
 
 	Stats = CreateDefaultSubobject<UStatsComponent>(TEXT("Stats"));
+
+	BossAudio = CreateDefaultSubobject<UBossAudioComponent>(TEXT("BossAudio"));
+	BossAudio->Voice = ECombatSound::TreeGroan;
+	BossAudio->VoiceVolume = 1.6f;
 	MeleeHit = CreateDefaultSubobject<UMeleeHitComponent>(TEXT("MeleeHit"));
 	MeleeHit->IgnoreTags.Add(TEXT("Enemy"));
 
@@ -260,6 +265,7 @@ void ATreeBoss::Tick(float DeltaSeconds)
 void ATreeBoss::Engage()
 {
 	ShowHealthBar(true);
+	BossAudio->StartFight();
 	NextSummonTime = GetWorld()->GetTimeSeconds() + 1.5f;
 	EnterIdle(0.6f);
 }
@@ -374,6 +380,7 @@ void ATreeBoss::StartAction(ETreeAction Action)
 
 	if (Action == ETreeAction::Roar)
 	{
+		BossAudio->PlayVoice(1.3f);
 		Timers.SetTimer(StormStartTimer, FTimerDelegate::CreateWeakLambda(this, [this]() { SetStorm(true); }), Length * 0.35f, false);
 		if (GEngine)
 		{
@@ -440,6 +447,9 @@ void ATreeBoss::ScheduleHitWindow(ETreeAction Action, float AnimLength)
 		Shapes.Add(Sphere(bRight ? TEXT("branch_r_03") : TEXT("branch_l_03"), FVector(0.f, 100.f, 0.f), 130.f));
 		Window = SlamHitWindow;
 		Damage = SlamDamage;
+		MeleeHit->SwingSound = ECombatSound::BossSlam;		// the claws hit the ground as the window opens
+		MeleeHit->SwingVolume = 1.5f;
+		MeleeHit->SwingPitch = 0.9f;
 		break;
 	}
 	case ETreeAction::Sweep:
@@ -447,6 +457,9 @@ void ATreeBoss::ScheduleHitWindow(ETreeAction Action, float AnimLength)
 		Shapes.Add(Segment(TEXT("branch_r_03"), 115.f, 60.f));
 		Window = SweepHitWindow;
 		Damage = SweepDamage;
+		MeleeHit->SwingSound = ECombatSound::BranchSwing;
+		MeleeHit->SwingVolume = 1.5f;
+		MeleeHit->SwingPitch = 1.f;
 		break;
 	default:
 		return;
@@ -586,6 +599,8 @@ void ATreeBoss::UpdateStorm(float DeltaSeconds)
 	const float Target = bStorm ? 1.f : 0.f;
 	StormWeight = FMath::FInterpConstantTo(StormWeight, Target, DeltaSeconds, 0.5f);
 	StormPostProcess->BlendWeight = StormWeight * StormIntensity;
+	// howling wind around the player while the storm is up
+	BossAudio->SetLoop(ECombatSound::StormWind, StormWeight * StormWindVolume);
 
 	if (StormWeight <= 0.f && !bStorm)
 	{
@@ -668,6 +683,7 @@ float ATreeBoss::TakeDamage(float DamageAmount, FDamageEvent const& DamageEvent,
 void ATreeBoss::HandleDeath(AActor* DamageCauser)
 {
 	State = ETreeState::Dead;
+	BossAudio->EndFight(true);
 	if (UBossProgressSubsystem* Progress = GetWorld()->GetSubsystem<UBossProgressSubsystem>())
 	{
 		Progress->NotifyBossDefeated(TEXT("Tree"));
@@ -734,6 +750,7 @@ void ATreeBoss::ResetBoss()
 
 	Stats->RestoreAll();
 	bPhaseTwo = false;
+	BossAudio->EndFight(false);
 	SetStorm(false);
 	CurrentAction = ETreeAction::None;
 	LastAttack = ETreeAction::None;

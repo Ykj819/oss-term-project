@@ -6,6 +6,7 @@
 #include "StatsComponent.h"
 #include "BossHealthBar.h"
 #include "MeleeHitComponent.h"
+#include "BossAudioComponent.h"
 #include "BossWeatherComponent.h"
 #include "Oss_TermProjectCharacter.h"
 #include "Oss_TermProject.h"
@@ -77,6 +78,12 @@ AWolfBoss::AWolfBoss()
 	Movement->MaxWalkSpeed = WalkSpeed;
 
 	Stats = CreateDefaultSubobject<UStatsComponent>(TEXT("Stats"));
+
+	BossAudio = CreateDefaultSubobject<UBossAudioComponent>(TEXT("BossAudio"));
+	BossAudio->Voice = ECombatSound::WolfGrowl;
+	BossAudio->StepSound = ECombatSound::PawStep;
+	BossAudio->StepDistance = 170.f;		// four paws: steps come quicker than a biped's
+	BossAudio->StepVolume = 1.2f;
 	MeleeHit = CreateDefaultSubobject<UMeleeHitComponent>(TEXT("MeleeHit"));
 	MeleeHit->IgnoreTags.Add(TEXT("Enemy"));
 
@@ -370,6 +377,7 @@ void AWolfBoss::UpdateHeadLook(APawn* Player, float DeltaSeconds)
 void AWolfBoss::Engage()
 {
 	ShowHealthBar(true);
+	BossAudio->StartFight();
 	NextChargeTime = GetWorld()->GetTimeSeconds() + 2.f;
 	Decide();
 }
@@ -560,6 +568,8 @@ void AWolfBoss::ScheduleHitWindow(EWolfAction Action, float AnimLength)
 		Shapes.Add(Shape(bRight ? TEXT("paw_r") : TEXT("paw_l"), 25.f, 55.f));
 		Window = ClawHitWindow;
 		Damage = ClawDamage;
+		MeleeHit->SwingSound = ECombatSound::WolfClaw;
+		MeleeHit->SwingVolume = 1.3f;
 		break;
 	}
 	case EWolfAction::Bite:
@@ -567,6 +577,8 @@ void AWolfBoss::ScheduleHitWindow(EWolfAction Action, float AnimLength)
 		Shapes.Add(Shape(TEXT("jaw"), 75.f, 45.f));
 		Window = BiteHitWindow;
 		Damage = BiteDamage;
+		MeleeHit->SwingSound = ECombatSound::WolfBite;		// snap ~70 ms after the window opens
+		MeleeHit->SwingVolume = 1.4f;
 		break;
 	case EWolfAction::Charge:
 		Shapes.Add(Shape(TEXT("head"), 100.f, 80.f));
@@ -574,6 +586,8 @@ void AWolfBoss::ScheduleHitWindow(EWolfAction Action, float AnimLength)
 		Shapes.Add(Shape(TEXT("spine_03"), 50.f, 120.f));
 		Window = ChargeHitWindow;
 		Damage = ChargeDamage;
+		MeleeHit->SwingSound = ECombatSound::WolfCharge;
+		MeleeHit->SwingVolume = 1.4f;
 		break;
 	default:
 		return;
@@ -663,6 +677,7 @@ float AWolfBoss::TakeDamage(float DamageAmount, FDamageEvent const& DamageEvent,
 	{
 		bPhaseTwo = true;
 		Weather->SetWeatherActive(true);
+		BossAudio->PlayVoice(1.2f);
 		if (GEngine)
 		{
 			GEngine->AddOnScreenDebugMessage(-1, 3.f, FColor(255, 120, 40), FString::Printf(TEXT("%s is enraged"), *BossName.ToString()), true, FVector2D(2.f, 2.f));
@@ -675,6 +690,7 @@ void AWolfBoss::HandleDeath(AActor* DamageCauser)
 {
 	Weather->SetWeatherActive(false);	// the snow fades out
 	State = EWolfState::Dead;
+	BossAudio->EndFight(true);
 	if (UBossProgressSubsystem* Progress = GetWorld()->GetSubsystem<UBossProgressSubsystem>())
 	{
 		Progress->NotifyBossDefeated(TEXT("Wolf"));
@@ -760,6 +776,7 @@ void AWolfBoss::ResetBoss()
 
 	Stats->RestoreAll();
 	bPhaseTwo = false;
+	BossAudio->EndFight(false);
 	Weather->SetWeatherActive(false, true);
 	NextJumpBackTime = 0.f;
 	QueuedAction = EWolfAction::None;

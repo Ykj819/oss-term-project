@@ -30,6 +30,9 @@
 #include "InteractionComponent.h"
 #include "StatsComponent.h"
 #include "MeleeHitComponent.h"
+#include "CombatAudio.h"
+#include "AmbienceComponent.h"
+#include "Components/AudioComponent.h"
 #include "Kismet/GameplayStatics.h"
 #include "Engine/Engine.h"
 #include "GameFramework/DamageType.h"
@@ -190,6 +193,9 @@ AOss_TermProjectCharacter::AOss_TermProjectCharacter()
 
 	// Interaction (E)
 	Interaction = CreateDefaultSubobject<UInteractionComponent>(TEXT("Interaction"));
+
+	// outdoor / cave ambience, cave reverb
+	Ambience = CreateDefaultSubobject<UAmbienceComponent>(TEXT("Ambience"));
 
 	// Health / stamina
 	Stats = CreateDefaultSubobject<UStatsComponent>(TEXT("Stats"));
@@ -860,9 +866,31 @@ void AOss_TermProjectCharacter::DoHeavyAttack()
 	PlayAttack(HeavyAttackAnimation, HeavyAttackStaminaCost, UnarmedHeavyDamage, UnarmedHeavyHitWindow, false);
 }
 
-void AOss_TermProjectCharacter::ScheduleHitWindow(FVector2D Window, float AnimLength, float StartTime, float PlayRate, float Damage, bool bStick)
+bool AOss_TermProjectCharacter::IsMetalWeapon() const
+{
+	return WeaponMesh && WeaponMesh->GetName().Contains(TEXT("Iron"));
+}
+
+void AOss_TermProjectCharacter::ScheduleHitWindow(FVector2D Window, float AnimLength, float StartTime, float PlayRate, float Damage, bool bStick, bool bHeavy)
 {
 	CancelHitWindow();
+
+	// sounds: whoosh when the window opens, impact when it lands (heavy = bigger swing, deeper and louder hit)
+	if (bStick)
+	{
+		MeleeHit->SwingSound = bHeavy ? ECombatSound::SwingHeavy : ECombatSound::SwingLight;
+		MeleeHit->SwingPitch = IsMetalWeapon() ? 1.08f : 1.f;		// the thin blade whistles a little higher
+		MeleeHit->HitSound = IsMetalWeapon() ? ECombatSound::HitIron : ECombatSound::HitWood;
+	}
+	else
+	{
+		MeleeHit->SwingSound = bHeavy ? ECombatSound::SwingHeavy : ECombatSound::SwingFist;
+		MeleeHit->SwingPitch = bHeavy ? 1.25f : 1.f;					// a charged punch: shorter arm than a weapon
+		MeleeHit->HitSound = ECombatSound::HitFist;
+	}
+	MeleeHit->SwingVolume = CombatSoundVolume * (bHeavy ? 1.1f : 0.9f);
+	MeleeHit->HitVolume = CombatSoundVolume * (bHeavy ? 1.2f : 1.f);
+	MeleeHit->HitPitch = bHeavy ? 0.86f : 1.f;
 
 	// Strength
 	Damage *= GetDamageMultiplier();
@@ -942,7 +970,8 @@ bool AOss_TermProjectCharacter::PlayAttack(const TSoftObjectPtr<UAnimSequenceBas
 	}
 
 	Stats->ConsumeStamina(StaminaCost);
-	ScheduleHitWindow(HitWindow, Anim->GetPlayLength(), 0.f, PlayRate, Damage, bStick);
+	const bool bHeavy = &Animation == &HeavyAttackAnimation || &Animation == &StickHeavyAttackAnimation;
+	ScheduleHitWindow(HitWindow, Anim->GetPlayLength(), 0.f, PlayRate, Damage, bStick, bHeavy);
 
 	bIsAttacking = true;
 	bIsStickAttack = false;
@@ -1184,10 +1213,75 @@ void AOss_TermProjectCharacter::ChangeBodyMesh(USkeletalMesh* NewMesh, bool bWit
 	}
 }
 
-void AOss_TermProjectCharacter::PlayFootstep(FName FootBone, float VolumeScale, bool bRollContact)
+const TArray<TObjectPtr<USoundBase>>& AOss_TermProjectCharacter::GetFootstepSet(EPhysicalSurface Surface) const
+{
+	switch (Surface)
+	{
+	case SurfaceType1: return FootstepGrass;
+	case SurfaceType2: return FootstepDirt;
+	case SurfaceType3: return FootstepStone;
+	case SurfaceType4: return FootstepSnow;
+	case SurfaceType5: return FootstepLeaves;
+	case SurfaceType6:                                   // sand: same as dirt
+	case SurfaceType7: return FootstepDirt;              // shallow water: dirt until it has its own sounds
+	default: return FootstepStone;                       // meshes without a physical material (rocks, tunnel, bridges)
+	}
+}
+
+void AOss_TermProjectCharacter::PlayCharacterFootstep(ACharacter* Who, FName FootBone, float Volume, float Pitch)
+{
+	UWorld* World = Who ? Who->GetWorld() : nullptr;
+	if (!World || !Who->GetMesh())
+	{
+		return;
+	}
+	const FVector Foot = Who->GetMesh()->GetBoneIndex(FootBone) != INDEX_NONE ? Who->GetMesh()->GetBoneLocation(FootBone)
+		: Who->GetActorLocation() - FVector(0.f, 0.f, Who->GetCapsuleComponent()->GetScaledCapsuleHalfHeight());
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(EnemyFootstep), false, Who);
+	Params.bReturnPhysicalMaterial = true;
+	FHitResult Hit;
+	if (!World->LineTraceSingleByChannel(Hit, Foot + FVector(0.f, 0.f, 40.f), Foot - FVector(0.f, 0.f, 60.f), ECC_Visibility, Params))
+	{
+		return;
+	}
+	const UPhysicalMaterial* PhysMat = Hit.PhysMaterial.Get();
+	// the sound sets live on the player class (loaded in its constructor)
+	const TArray<TObjectPtr<USoundBase>>& Set = GetDefault<AOss_TermProjectCharacter>()->GetFootstepSet(PhysMat ? PhysMat->SurfaceType.GetValue() : SurfaceType_Default);
+	if (Set.Num() == 0)
+	{
+		return;
+	}
+	USoundBase* Sound = Set[FMath::RandRange(0, Set.Num() - 1)];
+	UGameplayStatics::PlaySoundAtLocation(Who, Sound, Hit.ImpactPoint, Volume, Pitch * FMath::FRandRange(0.95f, 1.05f), 0.f,
+		UCombatAudioSubsystem::GetAttenuation(Who));
+}
+
+void AOss_TermProjectCharacter::Landed(const FHitResult& Hit)
+{
+	// fall speed before the landing zeroes it
+	const float FallSpeed = -GetVelocity().Z;
+	Super::Landed(Hit);
+
+	if (FallSpeed < LandingMinSpeed || Stats->IsDead())
+	{
+		return;
+	}
+	const float Alpha = FMath::GetMappedRangeValueClamped(FVector2D(LandingMinSpeed, LandingHeavySpeed), FVector2D(0.f, 1.f), FallSpeed);
+	const float Volume = FMath::Lerp(1.2f, 2.2f, Alpha);
+	PlayFootstep(TEXT("foot_l"), Volume, false, true);
+	PlayFootstep(TEXT("foot_r"), Volume * 0.85f, false, true);
+	if (FallSpeed >= LandingHeavySpeed)
+	{
+		// big drop: the whole body (and armour) comes down
+		UCombatAudioSubsystem::Play(this, ECombatSound::HeavyStep, GetActorLocation() - FVector(0.f, 0.f, 80.f), 0.6f, 1.35f);
+	}
+}
+
+void AOss_TermProjectCharacter::PlayFootstep(FName FootBone, float VolumeScale, bool bRollContact, bool bLanding)
 {
 	UCharacterMovementComponent* Move = GetCharacterMovement();
-	if (!Move || !Move->IsMovingOnGround() || Stats->IsDead() || (bIsRolling && !bRollContact))
+	// (Landed() runs while the movement mode is still Falling)
+	if (!Move || (!Move->IsMovingOnGround() && !bLanding) || Stats->IsDead() || (bIsRolling && !bRollContact))
 	{
 		return;
 	}
@@ -1205,18 +1299,7 @@ void AOss_TermProjectCharacter::PlayFootstep(FName FootBone, float VolumeScale, 
 
 	const UPhysicalMaterial* PhysMat = Hit.PhysMaterial.Get();
 	const EPhysicalSurface Surface = PhysMat ? PhysMat->SurfaceType.GetValue() : SurfaceType_Default;
-	const TArray<TObjectPtr<USoundBase>>* Set;
-	switch (Surface)
-	{
-	case SurfaceType1: Set = &FootstepGrass; break;
-	case SurfaceType2: Set = &FootstepDirt; break;
-	case SurfaceType3: Set = &FootstepStone; break;
-	case SurfaceType4: Set = &FootstepSnow; break;
-	case SurfaceType5: Set = &FootstepLeaves; break;
-	case SurfaceType6:                                   // sand: same as dirt
-	case SurfaceType7: Set = &FootstepDirt; break;       // shallow water: dirt until it has its own sounds
-	default: Set = &FootstepStone; break;                // meshes without a physical material (rocks, tunnel, bridges)
-	}
+	const TArray<TObjectPtr<USoundBase>>* Set = &GetFootstepSet(Surface);
 	if (Set->Num() == 0)
 	{
 		return;
@@ -1236,7 +1319,8 @@ void AOss_TermProjectCharacter::PlayFootstep(FName FootBone, float VolumeScale, 
 	const float Alpha = FMath::GetMappedRangeValueClamped(FVector2D(150.f, 600.f), FVector2D(0.f, 1.f), Speed);
 	const float Volume = FMath::Lerp(FootstepVolumeWalk, FootstepVolumeRun, Alpha) * VolumeScale;
 	const float Pitch = 1.f + FMath::FRandRange(-FootstepPitchJitter, FootstepPitchJitter);
-	UGameplayStatics::PlaySoundAtLocation(this, Sound, Hit.ImpactPoint, Volume, Pitch);
+	// shared 3D falloff: gives the step a reverb send (cave reverb)
+	UGameplayStatics::PlaySoundAtLocation(this, Sound, Hit.ImpactPoint, Volume, Pitch, 0.f, UCombatAudioSubsystem::GetAttenuation(this));
 
 	if (CVarFootstepDebug.GetValueOnGameThread() && GEngine)
 	{
@@ -1331,6 +1415,7 @@ void AOss_TermProjectCharacter::DoDrinkPotion()
 	StickMesh->SetHiddenInGame(true);
 	PotionMesh->SetHiddenInGame(false);
 	UpdateRotationMode();
+	UCombatAudioSubsystem::PlayAttached(PotionMesh, ECombatSound::PotionSlosh, 0.9f);
 
 	GetWorldTimerManager().SetTimer(PotionHealTimer, this, &AOss_TermProjectCharacter::ApplyPotionHeal, FMath::Max(Duration * PotionHealFraction, 0.05f), false);
 	GetWorldTimerManager().SetTimer(PotionEndTimer, this, &AOss_TermProjectCharacter::EndDrinkPotion, FMath::Max(Duration - BlendOut, 0.1f), false);
@@ -1446,10 +1531,14 @@ float AOss_TermProjectCharacter::TakeDamage(float DamageAmount, FDamageEvent con
 	// guarding against a hit from the front
 	if (bIsBlocking && IsInFront(DamageCauser))
 	{
+		// guard sounds come from the weapon held up in front
+		const FVector GuardPoint = StickMesh ? StickMesh->GetComponentLocation() : GetActorLocation() + GetActorForwardVector() * 40.f;
+
 		// guard raised just before the hit: nothing lost, no stagger
 		if (GetWorld()->GetTimeSeconds() - BlockStartTime <= PerfectBlockWindow)
 		{
 			ShowCombatText(TEXT("PERFECT BLOCK"), FColor::Yellow);
+			UCombatAudioSubsystem::Play(this, ECombatSound::PerfectBlock, GuardPoint, CombatSoundVolume);
 			return 0.f;
 		}
 
@@ -1461,6 +1550,7 @@ float AOss_TermProjectCharacter::TakeDamage(float DamageAmount, FDamageEvent con
 		if (bGuardBreak)
 		{
 			ShowCombatText(TEXT("GUARD BREAK"), FColor::Red);
+			UCombatAudioSubsystem::Play(this, ECombatSound::GuardBreak, GuardPoint, CombatSoundVolume);
 			bBlockHeld = false;
 			StopBlocking();
 			StartStagger(GuardBreakStaggerTime);
@@ -1468,12 +1558,18 @@ float AOss_TermProjectCharacter::TakeDamage(float DamageAmount, FDamageEvent con
 		else
 		{
 			ShowCombatText(TEXT("BLOCK"), FColor::White);
+			UCombatAudioSubsystem::Play(this, IsMetalWeapon() ? ECombatSound::BlockIron : ECombatSound::BlockWood, GuardPoint, CombatSoundVolume);
 			StartStagger(BlockStaggerTime);
 		}
 		return 0.f;
 	}
 
 	const float Taken = Stats->ApplyDamage(Damage, DamageCauser);
+	if (Taken > 0.f)
+	{
+		// body thud + armour rattle, on the chest (the killing blow too)
+		UCombatAudioSubsystem::PlayAttached(GetMesh(), ECombatSound::PlayerHurt, CombatSoundVolume);
+	}
 	if (Taken > 0.f && !Stats->IsDead())
 	{
 		PlayHitReaction(DamageCauser);
@@ -1664,6 +1760,8 @@ void AOss_TermProjectCharacter::HandleDeath(AActor* DamageCauser)
 	// back at the last bonfire after a moment
 	GetWorldTimerManager().SetTimer(RespawnTimer, this, &AOss_TermProjectCharacter::Respawn, FMath::Max(RespawnDelay, 0.1f), false);
 
+	UCombatAudioSubsystem::Play2D(this, ECombatSound::YouDied);
+
 	UE_LOG(LogOss_TermProject, Log, TEXT("'%s' died (killed by %s)"), *GetNameSafe(this), *GetNameSafe(DamageCauser));
 }
 
@@ -1729,9 +1827,13 @@ void AOss_TermProjectCharacter::Respawn()
 	UE_LOG(LogOss_TermProject, Log, TEXT("'%s' respawned at %s"), *GetNameSafe(this), LastBonfire ? *GetNameSafe(LastBonfire) : TEXT("the start"));
 }
 
-void AOss_TermProjectCharacter::AddSouls(int32 Amount)
+void AOss_TermProjectCharacter::AddSouls(int32 Amount, bool bPlaySound)
 {
 	Souls = FMath::Max(Souls + Amount, 0);
+	if (Amount > 0 && bPlaySound)
+	{
+		UCombatAudioSubsystem::Play2D(this, ECombatSound::SoulGain, 0.8f);
+	}
 }
 
 int32 AOss_TermProjectCharacter::GetStatLevel(ELevelStat Stat) const
@@ -1770,6 +1872,7 @@ bool AOss_TermProjectCharacter::LevelUp(ELevelStat Stat)
 	}
 
 	UE_LOG(LogOss_TermProject, Log, TEXT("'%s' leveled up to %d (cost %d souls)"), *GetNameSafe(this), GetPlayerLevel(), Cost);
+	UCombatAudioSubsystem::Play2D(this, ECombatSound::LevelUp);
 	return true;
 }
 
@@ -1800,6 +1903,7 @@ void AOss_TermProjectCharacter::OpenLevelUpMenu(AActor* Npc)
 
 	LevelUpMenu = LevelUpMenuWidget::Create(this);
 	LocalPlayer->ViewportClient->AddViewportWidgetContent(LevelUpMenu.ToSharedRef(), 20);
+	UCombatAudioSubsystem::Play2D(this, ECombatSound::MenuOpen);
 
 	// mouse cursor for the buttons; keys still reach the game (E closes)
 	PC->SetShowMouseCursor(true);
@@ -1816,6 +1920,7 @@ void AOss_TermProjectCharacter::CloseLevelUpMenu()
 		return;
 	}
 	bInLevelUpMenu = false;
+	UCombatAudioSubsystem::Play2D(this, ECombatSound::MenuClose);
 
 	if (LevelUpMenu.IsValid())
 	{
@@ -2029,6 +2134,12 @@ void AOss_TermProjectCharacter::ShowTitleScreen()
 	TitleScreen = TitleScreenWidget::Create(this, USoulsSaveGame::Load() != nullptr);
 	LocalPlayer->ViewportClient->AddViewportWidgetContent(TitleScreen.ToSharedRef(), 100);
 
+	// placeholder title music (UI sound: the game is paused under the title)
+	if (!TitleMusic)
+	{
+		TitleMusic = UCombatAudioSubsystem::SpawnLoop2D(this, ECombatSound::TitleMusic, 0.7f, 1.5f, true);
+	}
+
 	UGameplayStatics::SetGamePaused(this, true);
 	PC->SetShowMouseCursor(true);
 	FInputModeUIOnly InputMode;
@@ -2041,6 +2152,12 @@ void AOss_TermProjectCharacter::CloseTitleScreen()
 {
 	if (TitleScreen.IsValid())
 	{
+		UCombatAudioSubsystem::Play2D(this, ECombatSound::MenuConfirm);	// UI sound: plays while the game is still paused
+		if (TitleMusic)
+		{
+			TitleMusic->FadeOut(2.5f, 0.f);
+			TitleMusic = nullptr;
+		}
 		if (UGameViewportClient* Viewport = GetWorld() ? GetWorld()->GetGameViewport() : nullptr)
 		{
 			Viewport->RemoveViewportWidgetContent(TitleScreen.ToSharedRef());
@@ -2203,6 +2320,7 @@ void AOss_TermProjectCharacter::TravelToMainBonfire()
 	}
 	HideTravelMenu();
 	bTravelling = true;
+	UCombatAudioSubsystem::Play2D(this, ECombatSound::TravelWhoosh);
 
 	APlayerController* PC = Cast<APlayerController>(GetController());
 	if (PC && PC->PlayerCameraManager)

@@ -45,6 +45,10 @@ AEnemyClub::AEnemyClub()
 	// heavy and slow; hits don't interrupt it (super armor)
 	bFlinchOnHit = false;
 	ChaseSpeed = 220.f;
+	// big bat: the heavy whoosh, deeper and louder
+	SetSwingSound(ECombatSound::SwingHeavy, 0.72f, 1.3f);
+	FootstepVolume = 0.9f;		// big bunny: heavier, deeper steps
+	FootstepPitch = 0.8f;
 	GetCharacterMovement()->MaxWalkSpeed = ChaseSpeed;
 	GetCharacterMovement()->RotationRate = FRotator(0.f, 300.f, 0.f);
 	AttackRange = 260.f;

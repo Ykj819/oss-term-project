@@ -11,6 +11,7 @@
 #include "Materials/MaterialInterface.h"
 #include "UObject/ConstructorHelpers.h"
 #include "Oss_TermProjectCharacter.h"
+#include "CombatAudio.h"
 
 AEnemyProjectile::AEnemyProjectile()
 {
@@ -121,6 +122,11 @@ void AEnemyProjectile::Tick(float DeltaSeconds)
 			AActor* Causer = GetOwner() ? GetOwner() : this;
 			const APawn* OwnerPawn = Cast<APawn>(GetOwner());
 			UGameplayStatics::ApplyDamage(Player, Damage, OwnerPawn ? OwnerPawn->GetController() : nullptr, Causer, UDamageType::StaticClass());
+		}
+		else
+		{
+			// smashed on the ground / a wall (on the player: the player's hurt / block sound instead)
+			UCombatAudioSubsystem::Play(this, ECombatSound::RockImpact, Hit.ImpactPoint);
 		}
 
 		SetActorLocation(Hit.Location);
