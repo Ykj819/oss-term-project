@@ -173,6 +173,12 @@ protected:
 
 	TArray<TWeakObjectPtr<ASummonedWeapon>> Weapons;
 
+	/** paint gathering in the hand during a cast */
+	TWeakObjectPtr<class AHitEffect> GatherFX;
+	/** phase 2: next puff of floating paint motes */
+	float NextAuraTime = 0.f;
+	void StopGather();
+
 	TSharedPtr<SWidget> HealthBar;
 
 	// ---- Helpers ----

@@ -35,6 +35,9 @@ struct FMeleeHitShape
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_ThreeParams(FOnMeleeHit, AActor*, HitActor, float, Damage, const FHitResult&, Hit);
 
+/** C++ only: actor, damage it actually took (0 = blocked / ignored), impact point, direction of the swing there */
+DECLARE_MULTICAST_DELEGATE_FourParams(FOnMeleeDamageDealt, AActor*, float, const FVector&, const FVector&);
+
 UCLASS(ClassGroup=(Custom), meta=(BlueprintSpawnableComponent))
 class UMeleeHitComponent : public UActorComponent
 {
@@ -60,6 +63,9 @@ public:
 	/** Fired for every actor hit */
 	UPROPERTY(BlueprintAssignable, Category="Melee")
 	FOnMeleeHit OnHit;
+
+	/** Fired for every actor hit, with the damage taken and the impact (hit effects) */
+	FOnMeleeDamageDealt OnDamageDealt;
 
 	/** Actors with any of these tags are never hit (e.g. "Enemy" so enemies don't hit each other) */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="Melee")

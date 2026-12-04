@@ -2,6 +2,7 @@
 
 #include "Bonfire.h"
 #include "CombatAudio.h"
+#include "HitEffect.h"
 #include "Components/AudioComponent.h"
 #include "Oss_TermProjectCharacter.h"
 #include "StatsComponent.h"
@@ -153,6 +154,7 @@ void ABonfire::Interact_Implementation(AActor* Interactor)
 
 	// brief light flash as feedback, the fire flares up
 	UCombatAudioSubsystem::Play(this, ECombatSound::BonfireRest, Glow->GetComponentLocation(), RestSoundVolume);
+	AHitEffect::SpawnBonfireEmbers(this, Glow->GetComponentLocation() - FVector(0.f, 0.f, 30.f));
 	FlashStartTime = GetWorld()->GetTimeSeconds();
 	SetFireIntensity(RestFlashIntensity);
 	GetWorldTimerManager().SetTimer(FlashTimer, this, &ABonfire::UpdateFlash, 1.f / 60.f, true);

@@ -30,6 +30,8 @@
 #include "InteractionComponent.h"
 #include "StatsComponent.h"
 #include "MeleeHitComponent.h"
+#include "CombatFXComponent.h"
+#include "HitEffect.h"
 #include "CombatAudio.h"
 #include "AmbienceComponent.h"
 #include "Components/AudioComponent.h"
@@ -202,6 +204,9 @@ AOss_TermProjectCharacter::AOss_TermProjectCharacter()
 
 	// Attack hit detection
 	MeleeHit = CreateDefaultSubobject<UMeleeHitComponent>(TEXT("MeleeHit"));
+
+	// weapon trail, impact effects, hit stop, camera shake
+	CombatFX = CreateDefaultSubobject<UCombatFXComponent>(TEXT("CombatFX"));
 
 	// Potion bottle: engine cylinder scaled down, placed in the right hand on BeginPlay, hidden until drinking
 	PotionMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("PotionMesh"));
@@ -929,7 +934,14 @@ void AOss_TermProjectCharacter::ScheduleHitWindow(FVector2D Window, float AnimLe
 		return;
 	}
 
-	auto Open = [this, Shapes, Damage]() { MeleeHit->BeginHitWindow(Shapes, Damage); };
+	// effects: the weapon trail runs with the window (fists: no trail, impacts still)
+	const bool bMetal = bStick && IsMetalWeapon();
+	auto Open = [this, Shapes, Damage, bStick, bHeavy, bMetal]()
+	{
+		MeleeHit->BeginHitWindow(Shapes, Damage);
+		const FMeleeHitShape* Blade = bStick && Shapes.Num() > 0 ? &Shapes[0] : nullptr;
+		CombatFX->BeginAttack(Blade ? Blade->Component.Get() : nullptr, Blade ? Blade->Start : FVector::ZeroVector, Blade ? Blade->End : FVector::ZeroVector, bMetal, bHeavy);
+	};
 	if (OpenDelay <= 0.f)
 	{
 		Open();
@@ -938,7 +950,7 @@ void AOss_TermProjectCharacter::ScheduleHitWindow(FVector2D Window, float AnimLe
 	{
 		GetWorldTimerManager().SetTimer(HitWindowStartTimer, FTimerDelegate::CreateWeakLambda(this, Open), OpenDelay, false);
 	}
-	GetWorldTimerManager().SetTimer(HitWindowEndTimer, FTimerDelegate::CreateWeakLambda(this, [this]() { MeleeHit->EndHitWindow(); }), CloseDelay, false);
+	GetWorldTimerManager().SetTimer(HitWindowEndTimer, FTimerDelegate::CreateWeakLambda(this, [this]() { MeleeHit->EndHitWindow(); CombatFX->EndAttack(); }), CloseDelay, false);
 }
 
 void AOss_TermProjectCharacter::CancelHitWindow()
@@ -946,6 +958,7 @@ void AOss_TermProjectCharacter::CancelHitWindow()
 	GetWorldTimerManager().ClearTimer(HitWindowStartTimer);
 	GetWorldTimerManager().ClearTimer(HitWindowEndTimer);
 	MeleeHit->EndHitWindow();
+	CombatFX->EndAttack();
 }
 
 bool AOss_TermProjectCharacter::PlayAttack(const TSoftObjectPtr<UAnimSequenceBase>& Animation, float StaminaCost, float Damage, FVector2D HitWindow, bool bStick, float PlayRate, float RootMotionScale)
@@ -1299,6 +1312,28 @@ void AOss_TermProjectCharacter::PlayFootstep(FName FootBone, float VolumeScale, 
 
 	const UPhysicalMaterial* PhysMat = Hit.PhysMaterial.Get();
 	const EPhysicalSurface Surface = PhysMat ? PhysMat->SurfaceType.GetValue() : SurfaceType_Default;
+
+	// dust from the ground: roll contacts, landings, running steps
+	{
+		FVector MoveDir = GetVelocity().GetSafeNormal2D();
+		if (MoveDir.IsNearlyZero())
+		{
+			MoveDir = GetActorForwardVector();
+		}
+		if (bRollContact)
+		{
+			AHitEffect::SpawnSurfaceDust(this, Hit.ImpactPoint, Hit.ImpactNormal, uint8(Surface), EDustKind::Roll, MoveDir);
+		}
+		else if (bLanding)
+		{
+			AHitEffect::SpawnSurfaceDust(this, Hit.ImpactPoint, Hit.ImpactNormal, uint8(Surface), EDustKind::Land, MoveDir, VolumeScale / 1.2f);
+		}
+		else if (GetVelocity().Size2D() > RunDustMinSpeed)
+		{
+			AHitEffect::SpawnSurfaceDust(this, Hit.ImpactPoint, Hit.ImpactNormal, uint8(Surface), EDustKind::Step, MoveDir);
+		}
+	}
+
 	const TArray<TObjectPtr<USoundBase>>* Set = &GetFootstepSet(Surface);
 	if (Set->Num() == 0)
 	{
@@ -1424,6 +1459,7 @@ void AOss_TermProjectCharacter::DoDrinkPotion()
 void AOss_TermProjectCharacter::ApplyPotionHeal()
 {
 	Stats->Heal(PotionHealAmount);
+	AHitEffect::SpawnHeal(this, this);
 }
 
 void AOss_TermProjectCharacter::EndDrinkPotion()
@@ -1533,12 +1569,14 @@ float AOss_TermProjectCharacter::TakeDamage(float DamageAmount, FDamageEvent con
 	{
 		// guard sounds come from the weapon held up in front
 		const FVector GuardPoint = StickMesh ? StickMesh->GetComponentLocation() : GetActorLocation() + GetActorForwardVector() * 40.f;
+		const FVector GuardDir = DamageCauser ? (GuardPoint - DamageCauser->GetActorLocation()).GetSafeNormal() : -GetActorForwardVector();
 
 		// guard raised just before the hit: nothing lost, no stagger
 		if (GetWorld()->GetTimeSeconds() - BlockStartTime <= PerfectBlockWindow)
 		{
 			ShowCombatText(TEXT("PERFECT BLOCK"), FColor::Yellow);
 			UCombatAudioSubsystem::Play(this, ECombatSound::PerfectBlock, GuardPoint, CombatSoundVolume);
+			CombatFX->Guard(EHitFX::PerfectBlock, GuardPoint, GuardDir);
 			return 0.f;
 		}
 
@@ -1551,6 +1589,7 @@ float AOss_TermProjectCharacter::TakeDamage(float DamageAmount, FDamageEvent con
 		{
 			ShowCombatText(TEXT("GUARD BREAK"), FColor::Red);
 			UCombatAudioSubsystem::Play(this, ECombatSound::GuardBreak, GuardPoint, CombatSoundVolume);
+			CombatFX->Guard(EHitFX::GuardBreak, GuardPoint, GuardDir);
 			bBlockHeld = false;
 			StopBlocking();
 			StartStagger(GuardBreakStaggerTime);
@@ -1559,6 +1598,7 @@ float AOss_TermProjectCharacter::TakeDamage(float DamageAmount, FDamageEvent con
 		{
 			ShowCombatText(TEXT("BLOCK"), FColor::White);
 			UCombatAudioSubsystem::Play(this, IsMetalWeapon() ? ECombatSound::BlockIron : ECombatSound::BlockWood, GuardPoint, CombatSoundVolume);
+			CombatFX->Guard(IsMetalWeapon() ? EHitFX::BlockIron : EHitFX::BlockWood, GuardPoint, GuardDir);
 			StartStagger(BlockStaggerTime);
 		}
 		return 0.f;
@@ -1569,6 +1609,17 @@ float AOss_TermProjectCharacter::TakeDamage(float DamageAmount, FDamageEvent con
 	{
 		// body thud + armour rattle, on the chest (the killing blow too)
 		UCombatAudioSubsystem::PlayAttached(GetMesh(), ECombatSound::PlayerHurt, CombatSoundVolume);
+
+		// impact on the chest, on the side the hit came from
+		const FVector Chest = GetMesh() && GetMesh()->DoesSocketExist(TEXT("spine_03")) ? GetMesh()->GetSocketLocation(TEXT("spine_03")) : GetActorLocation() + FVector(0.f, 0.f, 40.f);
+		FVector From = DamageCauser ? DamageCauser->GetActorLocation() - Chest : GetActorForwardVector();
+		From.Z = 0.f;
+		From = From.GetSafeNormal();
+		if (From.IsNearlyZero())
+		{
+			From = GetActorForwardVector();
+		}
+		CombatFX->PlayerHurt(Chest + From * 25.f, -From, Taken / FMath::Max(Stats->GetMaxHealth() * 0.3f, 1.f));
 	}
 	if (Taken > 0.f && !Stats->IsDead())
 	{
@@ -1873,6 +1924,7 @@ bool AOss_TermProjectCharacter::LevelUp(ELevelStat Stat)
 
 	UE_LOG(LogOss_TermProject, Log, TEXT("'%s' leveled up to %d (cost %d souls)"), *GetNameSafe(this), GetPlayerLevel(), Cost);
 	UCombatAudioSubsystem::Play2D(this, ECombatSound::LevelUp);
+	AHitEffect::SpawnLevelUp(this, this);
 	return true;
 }
 

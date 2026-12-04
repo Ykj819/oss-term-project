@@ -5,6 +5,7 @@
 #include "StatsComponent.h"
 #include "BossHealthBar.h"
 #include "MeleeHitComponent.h"
+#include "HitEffect.h"
 #include "BossAudioComponent.h"
 #include "BossWeatherComponent.h"
 #include "Oss_TermProjectCharacter.h"
@@ -457,9 +458,28 @@ void AFishmanBoss::ScheduleHitWindow(EFishmanAction Action, float AnimLength)
 
 	// AnimLength is real time (play rate included)
 	MeleeHit->bDebugDraw = bDebugHits;
-	Timers.SetTimer(HitStartTimer, FTimerDelegate::CreateWeakLambda(this, [this, Shapes, Damage]()
+	Timers.SetTimer(HitStartTimer, FTimerDelegate::CreateWeakLambda(this, [this, Shapes, Damage, Action]()
 	{
 		MeleeHit->BeginHitWindow(Shapes, Damage);
+
+		// the window opens as the blow lands: shock ring, dust, rocks on the ground there
+		const FTransform MeshXf = GetMesh()->GetComponentTransform();
+		switch (Action)
+		{
+		case EFishmanAction::Slam:
+			AHitEffect::SpawnGroundImpact(this, MeshXf.TransformPosition(FVector(0.f, 60.f, 10.f)), 120.f * BossScale, 1.f, this);
+			break;
+		case EFishmanAction::JumpSlam:
+			AHitEffect::SpawnGroundImpact(this, MeshXf.GetLocation(), JumpSlamRadius, 1.6f, this);
+			break;
+		case EFishmanAction::StompRight:
+		case EFishmanAction::StompLeft:
+			AHitEffect::SpawnGroundImpact(this, GetMesh()->GetSocketLocation(Action == EFishmanAction::StompRight ? TEXT("ball_r") : TEXT("ball_l")),
+				90.f * BossScale, 0.8f, this);
+			break;
+		default:
+			break;
+		}
 	}), FMath::Max(AnimLength * Window.X, 0.01f), false);
 	Timers.SetTimer(HitEndTimer, FTimerDelegate::CreateWeakLambda(this, [this]()
 	{
@@ -535,8 +555,7 @@ float AFishmanBoss::TakeDamage(float DamageAmount, FDamageEvent const& DamageEve
 	{
 		bPhaseTwo = true;
 		Weather->SetWeatherActive(true);
-		BossAudio->PlayVoice(1.2f);
-		if (GEngine)
+		BossAudio->PlayVoice(1.2f);		if (GEngine)
 		{
 			GEngine->AddOnScreenDebugMessage(-1, 3.f, FColor(255, 120, 40), FString::Printf(TEXT("%s is enraged"), *BossName.ToString()), true, FVector2D(2.f, 2.f));
 		}

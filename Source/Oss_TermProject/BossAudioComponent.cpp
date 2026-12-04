@@ -40,10 +40,7 @@ void UBossAudioComponent::EndFight(bool bVictory)
 	}
 	StopMusic();
 	SetLoop(LoopSound, 0.f);
-	if (bVictory && bWasFighting)
-	{
-		UCombatAudioSubsystem::Play2D(this, ECombatSound::BossVictory, VictoryVolume);
-	}
+	// no victory jingle (removed at the user's request, 2026-12-03)
 }
 
 void UBossAudioComponent::PlayVoice(float VolumeScale)

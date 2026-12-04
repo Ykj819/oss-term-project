@@ -1,7 +1,8 @@
 // Last boss summoned weapons, see SummonedWeapon.h
 
 #include "SummonedWeapon.h"
-#include "DeathSmoke.h"
+#include "HitEffect.h"
+#include "MotionTrailComponent.h"
 #include "CombatAudio.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/DirectionalLightComponent.h"
@@ -127,6 +128,8 @@ ASummonedWeapon::ASummonedWeapon()
 	Warning->SetCastShadow(false);
 	Warning->SetHiddenInGame(true);
 
+	Trail = CreateDefaultSubobject<UMotionTrailComponent>(TEXT("Trail"));
+
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> Sword(TEXT("/Game/Characters/LastBoss/Weapons/SM_SummonSword.SM_SummonSword"));
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> Spear(TEXT("/Game/Characters/LastBoss/Weapons/SM_SummonSpear.SM_SummonSpear"));
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> Axe(TEXT("/Game/Characters/LastBoss/Weapons/SM_SummonAxe.SM_SummonAxe"));
@@ -238,10 +241,15 @@ void ASummonedWeapon::BeginPlay()
 		Dir = FVector::ForwardVector;
 	}
 
-	// first pose, then the smoke around it, then fade in from nothing
+	// first pose, then paint drops converging onto it, then fade in from nothing
 	Age = 0.f;
 	Tick(0.f);
-	ADeathSmoke::Burst(this, false);
+	PaintColor = FLinearColor(FMath::FRandRange(0.f, 360.f), 0.85f, 1.f).HSVToLinearRGB();
+	{
+		FVector A, B;
+		WeaponSpan(A, B);
+		AHitEffect::SpawnPaintForm(this, A, B, (Spec.Move == ESummonMove::Arrow ? ArrowAppearTime : AppearTime) / Spec.Speed);
+	}
 	// glassy 'shing' as it forms (sword rain / arrows come in groups: quieter each)
 	const bool bGroup = Spec.Move == ESummonMove::SwordRain || Spec.Move == ESummonMove::Arrow;
 	UCombatAudioSubsystem::Play(this, ECombatSound::WeaponAppear, GetActorLocation(), bGroup ? 0.55f : 1.f, bGroup ? 1.1f : 0.9f);
@@ -416,6 +424,47 @@ void ASummonedWeapon::SetGlow(float Multiplier)
 	}
 }
 
+void ASummonedWeapon::WeaponSpan(FVector& OutA, FVector& OutB) const
+{
+	const UStaticMesh* M = Mesh->GetStaticMesh();
+	const FBox Box = M ? M->GetBoundingBox() : FBox(FVector(0.f, 0.f, 0.f), FVector(0.f, 0.f, 100.f));
+	const FTransform Xf = Mesh->GetComponentTransform();
+	OutA = Xf.TransformPosition(FVector(0.f, 0.f, Box.Min.Z));
+	OutB = Xf.TransformPosition(FVector(0.f, 0.f, Box.Max.Z));
+}
+
+void ASummonedWeapon::SetTrail(bool bOn)
+{
+	if (!Trail || bOn == Trail->IsActive())
+	{
+		return;
+	}
+	if (!bOn)
+	{
+		Trail->End();
+		return;
+	}
+	// mesh-local cm (the component transform carries the scale)
+	switch (Spec.Move)
+	{
+	case ESummonMove::SwordSweep:
+	case ESummonMove::SwordRain:
+		Trail->Begin(Mesh, NAME_None, FVector(0.f, 0.f, SwordBlade0 + 40.f), FVector(0.f, 0.f, SwordBlade1), PaintColor, 0.8f, 0.22f);
+		break;
+	case ESummonMove::SpearThrust:
+		// a thrust runs along its own axis: a band across the head instead
+		Trail->Begin(Mesh, NAME_None, FVector(-18.f, 0.f, SpearHead1 - 20.f), FVector(18.f, 0.f, SpearHead1 - 20.f), PaintColor, 0.8f, 0.2f);
+		break;
+	case ESummonMove::AxeChop:
+		Trail->Begin(Mesh, NAME_None, FVector(EdgeSign * 20.f, 0.f, AxeHeadZ), FVector(EdgeSign * AxeEdge, 0.f, AxeHeadZ), PaintColor, 0.85f, 0.22f);
+		break;
+	case ESummonMove::Arrow:
+		// thin streak of light behind the head
+		Trail->Begin(Mesh, NAME_None, FVector(-6.f, 0.f, ArrowHead0), FVector(6.f, 0.f, ArrowHead0), FLinearColor(1.f, 0.95f, 0.85f), 0.9f, 0.15f);
+		break;
+	}
+}
+
 void ASummonedWeapon::Vanish()
 {
 	if (VanishAge < 0.f)
@@ -436,6 +485,15 @@ void ASummonedWeapon::Tick(float DeltaSeconds)
 
 	if (VanishAge >= 0.f)
 	{
+		if (!bDripDone)
+		{
+			// melts into dripping paint
+			bDripDone = true;
+			SetTrail(false);
+			FVector A, B;
+			WeaponSpan(A, B);
+			AHitEffect::SpawnPaintDrip(this, A, B);
+		}
 		const float F = 1.f - (Age - VanishAge) / VanishTime;
 		SetFade(F);
 		if (F <= 0.f)
@@ -497,6 +555,7 @@ void ASummonedWeapon::TickSwordSweep(float T, float DeltaSeconds)
 	const FVector Next = Dir.RotateAngleAxis((Angle - 2.f) * Sign, FVector::UpVector);	// the way the blade moves
 	Place(Spec.Origin, D, Next - D);
 
+	SetTrail(bStriking);
 	if (bStriking || (T >= Wind + SweepTime && T < Wind + SweepTime + 0.05f))
 	{
 		FVector A, B;
@@ -542,7 +601,9 @@ void ASummonedWeapon::TickSwordRain(float T, float DeltaSeconds)
 		{
 			bImpactDone = true;
 			HideWarning();
+			SetTrail(false);
 			UCombatAudioSubsystem::Play(this, ECombatSound::BladeImpact, Ground, 1.f);
+			AHitEffect::SpawnPaintImpact(this, Ground, RainRadius * Spec.Scale, GetOwner());
 			Place(Ground + FVector(0.f, 0.f, Height), -FVector::UpVector, Dir);
 			FVector A, B;
 			Segment(SwordBlade0 + 120.f, SwordBlade1, A, B);
@@ -557,6 +618,7 @@ void ASummonedWeapon::TickSwordRain(float T, float DeltaSeconds)
 		return;
 	}
 	Place(Ground + FVector(0.f, 0.f, Height), -FVector::UpVector, Dir);
+	SetTrail(T >= Hover);
 	if (T >= Hover)
 	{
 		FVector A, B;
@@ -611,6 +673,7 @@ void ASummonedWeapon::TickSpear(float T, float DeltaSeconds)
 		}
 	}
 	Place(Point + Dir * Offset, Dir, Side);
+	SetTrail(bStriking);
 
 	if (bStriking)
 	{
@@ -672,6 +735,7 @@ void ASummonedWeapon::TickAxe(float T, float DeltaSeconds)
 			bImpactDone = true;
 			HideWarning();
 			UCombatAudioSubsystem::Play(this, ECombatSound::AxeChop, Point, 1.6f);
+			AHitEffect::SpawnPaintImpact(this, Point, AxeRadius * Spec.Scale, GetOwner());
 			AreaHit(Point, AxeRadius * Spec.Scale);
 		}
 		SetGlow(FMath::Lerp(2.5f, 1.f, Smooth((T - Aim - AxePause - AxeChop) / 0.5f)));
@@ -686,6 +750,7 @@ void ASummonedWeapon::TickAxe(float T, float DeltaSeconds)
 	const FVector Motion = -FVector::UpVector * FMath::Sin(R) + Dir * FMath::Cos(R);
 	const FVector Pivot = Point - Dir * (AxeHeadZ * Spec.Scale) + FVector::UpVector * ((AxeEdge - 10.f) * Spec.Scale);
 	Place(Pivot, Handle, Motion);
+	SetTrail(bStriking);
 
 	if (bStriking)
 	{
@@ -764,11 +829,14 @@ void ASummonedWeapon::TickArrow(float T, float DeltaSeconds)
 	{
 		Place(Hit.ImpactPoint - TipOff + Dir * 25.f, Dir, Perpendicular(Dir));
 		bStuck = true;
+		SetTrail(false);
 		UCombatAudioSubsystem::Play(this, ECombatSound::ArrowImpact, Hit.ImpactPoint, 0.9f);
+		AHitEffect::SpawnPaintSplash(this, Hit.ImpactPoint, Hit.ImpactNormal);
 	}
 	else
 	{
 		Place(To, Dir, Perpendicular(Dir));
+		SetTrail(true);
 	}
 	FVector A, B;
 	Segment(ArrowHead0, ArrowHead1, A, B);

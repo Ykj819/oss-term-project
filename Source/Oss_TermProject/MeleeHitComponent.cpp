@@ -150,13 +150,19 @@ void UMeleeHitComponent::SweepAndDamage(const TArray<FVector>& From, const TArra
 
 			AlreadyHit.Add(HitActor);
 			const float Taken = UGameplayStatics::ApplyDamage(HitActor, WindowDamage, InstigatorController, Owner, UDamageType::StaticClass());
+			// a sweep that starts inside the target has no real impact point
+			const FVector At = Hit.bStartPenetrating ? FMath::Lerp(To[i], HitActor->GetActorLocation(), 0.3f) : FVector(Hit.ImpactPoint);
 			if (Taken > 0.f && HitSound != ECombatSound::None)
 			{
-				// a sweep that starts inside the target has no real impact point
-				const FVector At = Hit.bStartPenetrating ? FMath::Lerp(To[i], HitActor->GetActorLocation(), 0.3f) : FVector(Hit.ImpactPoint);
 				UCombatAudioSubsystem::Play(this, HitSound, At, HitVolume, HitPitch);
 			}
 			OnHit.Broadcast(HitActor, WindowDamage, Hit);
+			FVector SwingDir = To[i] - From[i];
+			if (!SwingDir.Normalize())
+			{
+				SwingDir = (HitActor->GetActorLocation() - Owner->GetActorLocation()).GetSafeNormal();
+			}
+			OnDamageDealt.Broadcast(HitActor, Taken, At, SwingDir);
 		}
 	}
 }

@@ -2,7 +2,7 @@
 
 #include "LastBoss.h"
 #include "SummonedWeapon.h"
-#include "DeathSmoke.h"
+#include "HitEffect.h"
 #include "BossAudioComponent.h"
 #include "StatsComponent.h"
 #include "BossHealthBar.h"
@@ -68,7 +68,8 @@ ALastBoss::ALastBoss()
 	Stats = CreateDefaultSubobject<UStatsComponent>(TEXT("Stats"));
 
 	BossAudio = CreateDefaultSubobject<UBossAudioComponent>(TEXT("BossAudio"));
-	BossAudio->MusicVolume = 0.6f;
+	BossAudio->Music = ECombatSound::LastBossMusic;
+	BossAudio->MusicVolume = 0.9f;		// 0.6 x 1.5 (user, 2026-12-03)
 	BossAudio->StepSound = ECombatSound::HeavyStep;		// boots under the long dress, quiet
 	BossAudio->StepDistance = 150.f;
 	BossAudio->StepVolume = 0.45f;
@@ -169,6 +170,13 @@ void ALastBoss::Tick(float DeltaSeconds)
 
 	APawn* Player = GetPlayer();
 	const float Now = GetWorld()->GetTimeSeconds();
+
+	// phase 2: paint motes keep drifting up around her
+	if (bPhaseTwo && State != ELastBossState::Dormant && Now >= NextAuraTime)
+	{
+		NextAuraTime = Now + 0.3f;
+		AHitEffect::SpawnPaintAura(this, this);
+	}
 
 	if (State == ELastBossState::Dormant)
 	{
@@ -341,6 +349,8 @@ void ALastBoss::StartCast(ELastBossAttack Attack)
 	const float ToSummon = FMath::Max(Length * SummonFraction, 0.05f);
 	UCombatAudioSubsystem::Play(this, ECombatSound::SummonCast, GetMesh()->GetSocketLocation(TEXT("hand_r")), 1.3f,
 		FMath::Clamp(0.85f / ToSummon, 0.6f, 1.6f));
+	StopGather();
+	GatherFX = AHitEffect::SpawnPaintGather(this, GetMesh(), TEXT("hand_r"), ToSummon);
 
 	FTimerManager& Timers = GetWorldTimerManager();
 	Timers.SetTimer(SummonTimer, this, &ALastBoss::SummonWeapons, FMath::Max(Length * SummonFraction, 0.05f), false);
@@ -379,6 +389,10 @@ void ALastBoss::SummonWeapons()
 		PlayerFeetZ -= PlayerChar->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
 	}
 	const FVector ToPlayer = FVector(PlayerLoc.X - Loc.X, PlayerLoc.Y - Loc.Y, 0.f).GetSafeNormal();
+
+	// the gathered paint bursts out of the open hand
+	StopGather();
+	AHitEffect::SpawnPaintBurst(this, GetMesh()->GetSocketLocation(TEXT("hand_r")), Fwd + Up * 0.3f, bPhaseTwo ? 1.3f : 1.f);
 
 	FSummonSpec Spec;
 	Spec.Speed = PlayRate();
@@ -510,8 +524,18 @@ void ALastBoss::EnterRecover(float Extra)
 	StateEndTime = GetWorld()->GetTimeSeconds() + (FMath::FRandRange(RecoverTime.X, FMath::Max(RecoverTime.X, RecoverTime.Y)) + Extra) * Scale;
 }
 
+void ALastBoss::StopGather()
+{
+	if (GatherFX.IsValid())
+	{
+		GatherFX->Destroy();
+	}
+	GatherFX.Reset();
+}
+
 void ALastBoss::ClearWeapons()
 {
+	StopGather();
 	for (const TWeakObjectPtr<ASummonedWeapon>& W : Weapons)
 	{
 		if (W.IsValid())
@@ -586,8 +610,11 @@ void ALastBoss::HandleDeath(AActor* DamageCauser)
 	GetCharacterMovement()->DisableMovement();
 	GetCapsuleComponent()->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 
-	// gone in a puff of white smoke (bosses stay dead)
-	ADeathSmoke::Poof(this);
+	// she comes apart into paint (bosses stay dead)
+	AHitEffect::SpawnPaintDissolve(this, this);
+	UCombatAudioSubsystem::Play(this, ECombatSound::DeathPoof, GetActorLocation(), 1.2f, 0.8f);
+	GetMesh()->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	SetActorHiddenInGame(true);
 	SetActorEnableCollision(false);
 
 	if (GEngine)

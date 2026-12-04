@@ -6,6 +6,8 @@
 #include "StatsComponent.h"
 #include "BossHealthBar.h"
 #include "MeleeHitComponent.h"
+#include "MotionTrailComponent.h"
+#include "HitEffect.h"
 #include "BossAudioComponent.h"
 #include "BossWeatherComponent.h"
 #include "Oss_TermProjectCharacter.h"
@@ -85,6 +87,7 @@ AWolfBoss::AWolfBoss()
 	BossAudio->StepDistance = 170.f;		// four paws: steps come quicker than a biped's
 	BossAudio->StepVolume = 1.2f;
 	MeleeHit = CreateDefaultSubobject<UMeleeHitComponent>(TEXT("MeleeHit"));
+	ClawTrail = CreateDefaultSubobject<UMotionTrailComponent>(TEXT("ClawTrail"));
 	MeleeHit->IgnoreTags.Add(TEXT("Enemy"));
 
 	Weather = CreateDefaultSubobject<UBossWeatherComponent>(TEXT("Weather"));
@@ -594,13 +597,20 @@ void AWolfBoss::ScheduleHitWindow(EWolfAction Action, float AnimLength)
 	}
 
 	MeleeHit->bDebugDraw = bDebugHits;
-	Timers.SetTimer(HitStartTimer, FTimerDelegate::CreateWeakLambda(this, [this, Shapes, Damage]()
+	const FName ClawBone = Action == EWolfAction::ClawRight ? FName(TEXT("paw_r")) : (Action == EWolfAction::ClawLeft ? FName(TEXT("paw_l")) : NAME_None);
+	Timers.SetTimer(HitStartTimer, FTimerDelegate::CreateWeakLambda(this, [this, Shapes, Damage, ClawBone]()
 	{
 		MeleeHit->BeginHitWindow(Shapes, Damage);
+		if (!ClawBone.IsNone())
+		{
+			// three streaks along the paw (bone +Y): concentric arcs as it swings
+			ClawTrail->Begin(GetMesh(), ClawBone, FVector(0.f, -5.f, 0.f), FVector(0.f, 45.f, 0.f), FLinearColor(0.85f, 0.93f, 1.f), 0.85f, 0.22f, 3);
+		}
 	}), FMath::Max(AnimLength * Window.X, 0.01f), false);
 	Timers.SetTimer(HitEndTimer, FTimerDelegate::CreateWeakLambda(this, [this]()
 	{
 		MeleeHit->EndHitWindow();
+		ClawTrail->End();
 	}), FMath::Max(AnimLength * Window.Y, 0.02f), false);
 }
 
@@ -610,6 +620,8 @@ void AWolfBoss::EndAction()
 	Timers.ClearTimer(HitStartTimer);
 	Timers.ClearTimer(HitEndTimer);
 	MeleeHit->EndHitWindow();
+
+	ClawTrail->End();
 
 	const EWolfAction Finished = CurrentAction;
 	CurrentAction = EWolfAction::None;
@@ -677,8 +689,7 @@ float AWolfBoss::TakeDamage(float DamageAmount, FDamageEvent const& DamageEvent,
 	{
 		bPhaseTwo = true;
 		Weather->SetWeatherActive(true);
-		BossAudio->PlayVoice(1.2f);
-		if (GEngine)
+		BossAudio->PlayVoice(1.2f);		if (GEngine)
 		{
 			GEngine->AddOnScreenDebugMessage(-1, 3.f, FColor(255, 120, 40), FString::Printf(TEXT("%s is enraged"), *BossName.ToString()), true, FVector2D(2.f, 2.f));
 		}

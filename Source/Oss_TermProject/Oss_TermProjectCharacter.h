@@ -64,6 +64,10 @@ class AOss_TermProjectCharacter : public ACharacter
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components", meta = (AllowPrivateAccess = "true"))
 	class UMeleeHitComponent* MeleeHit;
 
+	/** Weapon trail, hit / hurt / guard effects, hit stop, camera shake, red screen edges (CombatFXComponent.h) */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components", meta = (AllowPrivateAccess = "true"))
+	class UCombatFXComponent* CombatFX;
+
 	/** Potion bottle shown in the right hand while drinking */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components", meta = (AllowPrivateAccess = "true"))
 	class UStaticMeshComponent* PotionMesh;
@@ -899,6 +903,10 @@ public:
 
 	UPROPERTY(EditAnywhere, Category="Footsteps", meta = (ClampMin = 0))
 	float FootstepVolumeRun = 0.8f;
+
+	/** Footsteps kick up dust above this speed (sprint) */
+	UPROPERTY(EditAnywhere, Category="Footsteps", meta = (ClampMin = 0, Units = "cm/s"))
+	float RunDustMinSpeed = 450.f;
 
 	/** Random pitch change per step (0.05 = +-5%) */
 	UPROPERTY(EditAnywhere, Category="Footsteps", meta = (ClampMin = 0, ClampMax = 0.5))

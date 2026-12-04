@@ -71,6 +71,10 @@ class ASummonedWeapon : public AActor
 	UPROPERTY(VisibleAnywhere, Category="Components")
 	TObjectPtr<UStaticMeshComponent> Warning;
 
+	/** Brush-stroke (paint colour) / light-streak (arrows) trail while striking */
+	UPROPERTY(VisibleAnywhere, Category="Components")
+	TObjectPtr<class UMotionTrailComponent> Trail;
+
 public:
 
 	ASummonedWeapon();
@@ -125,6 +129,14 @@ private:
 	bool bStuck = false;
 	float StuckAge = 0.f;
 	bool bImpactDone = false;
+	bool bDripDone = false;
+	/** this weapon's paint (brush trail) */
+	FLinearColor PaintColor = FLinearColor::White;
+
+	/** Starts the trail if it isn't running (between mesh-local points), or stops it */
+	void SetTrail(bool bOn);
+	/** The whole weapon along its axis (world) */
+	void WeaponSpan(FVector& OutA, FVector& OutB) const;
 
 	// hit sweep: last frame's hit segment
 	bool bHavePrev = false;

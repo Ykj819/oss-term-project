@@ -173,7 +173,9 @@ def title_music(seed):
     return loop * (0.95 / pk) if pk > 0.95 else loop
 
 
-SOUNDS = {"AmbForest": amb_forest, "AmbCave": amb_cave, "SnowWind": snow_wind, "TitleMusic": title_music}
+# TitleMusic is now the user's track (Export/Sounds/Music/Start theme.m4a -> Combat/TitleMusic/SFX_TitleMusic_01.wav):
+# the placeholder title_music() is no longer written (old wav: Export/Sounds/Music/TitleMusic_placeholder_backup.wav)
+SOUNDS = {"AmbForest": amb_forest, "AmbCave": amb_cave, "SnowWind": snow_wind}
 
 
 def main():

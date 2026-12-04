@@ -76,8 +76,9 @@ enum class ECombatSound : uint8
 	AmbForest,		// loop: outdoor bed (UAmbienceComponent)
 	AmbCave,		// loop: inside StoneTunnel / StoneShaft
 	SnowWind,		// loop: Wolf phase-2 blizzard (BossWeatherComponent)
-	TitleMusic,		// loop: title screen (placeholder)
+	TitleMusic,		// loop: title screen (user's "Start theme", Export/Sounds/Music)
 	EnemyStep,		// soft plush footstep of every enemy (no grit / rattle)
+	LastBossMusic,	// loop: last boss fight (user's "Danza de las", Export/Sounds/Music)
 	Count UMETA(Hidden)
 };
 

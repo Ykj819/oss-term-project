@@ -53,6 +53,10 @@ class AWolfBoss : public ACharacter
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components", meta = (AllowPrivateAccess = "true"))
 	UMeleeHitComponent* MeleeHit;
 
+	/** Three claw streaks behind the swiping paw (MotionTrailComponent.h) */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components", meta = (AllowPrivateAccess = "true"))
+	class UMotionTrailComponent* ClawTrail;
+
 	/** The capsule only covers the middle of the body: this keeps the player out of the head / hips */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components", meta = (AllowPrivateAccess = "true"))
 	UBoxComponent* BodyBlocker;
