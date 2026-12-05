@@ -223,7 +223,7 @@ TSharedRef<SWidget> TitleScreenWidget::Create(AOss_TermProjectCharacter* Charact
 		.VAlign(VAlign_Top)
 		.Padding(0.f, 18.f, 24.f, 0.f)
 		[
-			SmallText(TEXT("Ver: 1.0.0"), 11, FLinearColor(0.5f, 0.5f, 0.5f))
+			SmallText(TEXT("Ver: 1.0.1"), 11, FLinearColor(0.5f, 0.5f, 0.5f))
 		]
 		// credit, bottom right
 		+ SOverlay::Slot()

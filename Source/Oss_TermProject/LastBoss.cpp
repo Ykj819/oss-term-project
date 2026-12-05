@@ -1,6 +1,7 @@
 // Last boss: summons giant weapons with one gesture, see LastBoss.h
 
 #include "LastBoss.h"
+#include "KeepLoaded.h"
 #include "SummonedWeapon.h"
 #include "HitEffect.h"
 #include "BossAudioComponent.h"
@@ -97,7 +98,7 @@ void ALastBoss::BeginPlay()
 		}
 	}
 
-	if (!SummonAnim.LoadSynchronous())
+	if (!KeepLoaded(SummonAnim.LoadSynchronous()))
 	{
 		UE_LOG(LogOss_TermProject, Warning, TEXT("'%s': animation %s not found (Tools/import_summon_weapons.py)"), *GetNameSafe(this), *SummonAnim.ToString());
 	}

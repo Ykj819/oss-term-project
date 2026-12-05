@@ -1,6 +1,7 @@
 // Fishman boss: a 2x scaled mannequin brawler (slam, jump shockwave, foot stomps).
 
 #include "FishmanBoss.h"
+#include "KeepLoaded.h"
 #include "DeathSmoke.h"
 #include "StatsComponent.h"
 #include "BossHealthBar.h"
@@ -117,7 +118,7 @@ void AFishmanBoss::BeginPlay()
 
 	for (TSoftObjectPtr<UAnimSequenceBase>* Anim : { &SlamAnim, &JumpSlamAnim, &StompRightAnim, &StompLeftAnim })
 	{
-		if (!Anim->LoadSynchronous())
+		if (!KeepLoaded(Anim->LoadSynchronous()))
 		{
 			UE_LOG(LogOss_TermProject, Warning, TEXT("'%s': animation %s not found (import Export/Fish_*.fbx into /Game/Characters/Fishman/Anims)"), *GetNameSafe(this), *Anim->ToString());
 		}

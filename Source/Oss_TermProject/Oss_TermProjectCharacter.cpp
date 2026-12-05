@@ -1,6 +1,7 @@
 // Copyright Epic Games, Inc. All Rights Reserved.
 
 #include "Oss_TermProjectCharacter.h"
+#include "KeepLoaded.h"
 #include "Engine/LocalPlayer.h"
 #include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
@@ -68,6 +69,7 @@ static TAutoConsoleVariable<int32> CVarFootstepDebug(TEXT("Footstep.Debug"), 0,
 	TEXT("1 = print the surface (physical material) of every player footstep on screen"));
 #include "Kismet/KismetSystemLibrary.h"
 #include "BossProgressSubsystem.h"
+#include "Containers/Ticker.h"
 #include "Styling/CoreStyle.h"
 #include "Widgets/SBoxPanel.h"
 #include "Widgets/SOverlay.h"
@@ -79,6 +81,69 @@ static TAutoConsoleVariable<int32> CVarFootstepDebug(TEXT("Footstep.Debug"), 0,
 
 namespace
 {
+	// Small "Save.." note in the top right corner after a bonfire save (user, 2026-12-06): fades in, holds, fades out
+	// on real time (works while paused), then removes itself. A second save restarts it.
+	void ShowSaveIndicator(UWorld* World)
+	{
+		UGameViewportClient* Viewport = World ? World->GetGameViewport() : nullptr;
+		if (!Viewport)
+		{
+			return;
+		}
+		static TWeakPtr<SWidget> Current;
+		static TWeakObjectPtr<UGameViewportClient> CurrentViewport;
+		if (TSharedPtr<SWidget> Old = Current.Pin())
+		{
+			if (UGameViewportClient* OldViewport = CurrentViewport.Get())
+			{
+				OldViewport->RemoveViewportWidgetContent(Old.ToSharedRef());
+			}
+		}
+
+		constexpr double FadeIn = 0.25, Hold = 1.6, FadeOut = 0.6;
+		const double Start = FPlatformTime::Seconds();
+		auto Alpha = [Start]()
+		{
+			const double T = FPlatformTime::Seconds() - Start;
+			if (T < FadeIn) return float(T / FadeIn);
+			if (T < FadeIn + Hold) return 1.f;
+			return float(FMath::Clamp(1.0 - (T - FadeIn - Hold) / FadeOut, 0.0, 1.0));
+		};
+
+		FSlateFontInfo Font = FCoreStyle::GetDefaultFontStyle("Regular", 13);
+		TSharedRef<SWidget> Widget = SNew(SBox)
+			.HAlign(HAlign_Right)
+			.VAlign(VAlign_Top)
+			.Padding(FMargin(0.f, 18.f, 26.f, 0.f))
+			.Visibility(EVisibility::HitTestInvisible)
+			[
+				SNew(STextBlock)
+				.Text(FText::FromString(TEXT("Save..")))
+				.Font(Font)
+				.ShadowOffset(FVector2D(1.f, 1.f))
+				.ColorAndOpacity_Lambda([Alpha]() { return FSlateColor(FLinearColor(0.85f, 0.85f, 0.85f, Alpha())); })
+				.ShadowColorAndOpacity_Lambda([Alpha]() { return FLinearColor(0.f, 0.f, 0.f, 0.8f * Alpha()); })
+			];
+		Viewport->AddViewportWidgetContent(Widget, 60);
+		Current = Widget;
+		CurrentViewport = Viewport;
+
+		// remove it once it has faded out
+		TWeakPtr<SWidget> WeakWidget = Widget;
+		TWeakObjectPtr<UGameViewportClient> WeakViewport = Viewport;
+		FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([WeakWidget, WeakViewport](float)
+		{
+			if (TSharedPtr<SWidget> W = WeakWidget.Pin())
+			{
+				if (UGameViewportClient* V = WeakViewport.Get())
+				{
+					V->RemoveViewportWidgetContent(W.ToSharedRef());
+				}
+			}
+			return false;
+		}), float(FadeIn + Hold + FadeOut + 0.1));
+	}
+
 	// Camera occlusion fade: environment materials (trees, rocks, props) dither out the part of themselves that lies
 	// inside a capsule from the camera to the player (see Tools/create_camera_occlusion.py). This feeds the capsule
 	// end points to the material parameter collection every frame.
@@ -335,7 +400,7 @@ void AOss_TermProjectCharacter::BeginPlay()
 	RollStrengthCurve->FloatCurve.AddKey(0.7f, 1.0f);
 	RollStrengthCurve->FloatCurve.AddKey(1.0f, 0.2f);
 
-	if (RollAnimation.IsNull() || !RollAnimation.LoadSynchronous())
+	if (RollAnimation.IsNull() || !KeepLoaded(RollAnimation.LoadSynchronous()))
 	{
 		UE_LOG(LogOss_TermProject, Warning, TEXT("'%s' Roll animation not found (%s). Rolling will move the character without an animation."), *GetNameSafe(this), *RollAnimation.ToString());
 	}
@@ -347,7 +412,7 @@ void AOss_TermProjectCharacter::BeginPlay()
 	}
 	for (TSoftObjectPtr<UAnimSequenceBase>* Anim : AttackAnims)
 	{
-		if (Anim->IsNull() || !Anim->LoadSynchronous())
+		if (Anim->IsNull() || !KeepLoaded(Anim->LoadSynchronous()))
 		{
 			UE_LOG(LogOss_TermProject, Warning, TEXT("'%s' Attack animation not found (%s)."), *GetNameSafe(this), *Anim->ToString());
 		}
@@ -1366,7 +1431,8 @@ void AOss_TermProjectCharacter::PlayFootstep(FName FootBone, float VolumeScale, 
 	// louder when running
 	const float Speed = GetVelocity().Size2D();
 	const float Alpha = FMath::GetMappedRangeValueClamped(FVector2D(150.f, 600.f), FVector2D(0.f, 1.f), Speed);
-	const float Volume = FMath::Lerp(FootstepVolumeWalk, FootstepVolumeRun, Alpha) * VolumeScale;
+	// x0.7: player footsteps were too loud (user, 2026-12-06)
+	const float Volume = FMath::Lerp(FootstepVolumeWalk, FootstepVolumeRun, Alpha) * VolumeScale * 0.7f;
 	const float Pitch = 1.f + FMath::FRandRange(-FootstepPitchJitter, FootstepPitchJitter);
 	// shared 3D falloff: gives the step a reverb send (cave reverb)
 	UGameplayStatics::PlaySoundAtLocation(this, Sound, Hit.ImpactPoint, Volume, Pitch, 0.f, UCombatAudioSubsystem::GetAttenuation(this));
@@ -1419,16 +1485,15 @@ void AOss_TermProjectCharacter::DoInteract()
 	{
 		return;
 	}
-	if (bIsResting)
-	{
-		StopResting();
-		return;
-	}
-
-	// E in the level-up menu: close it
+	// E in the level-up menu: close it (checked first: the menu can be open while resting at the main bonfire)
 	if (bInLevelUpMenu)
 	{
 		CloseLevelUpMenu();
+		return;
+	}
+	if (bIsResting)
+	{
+		StopResting();
 		return;
 	}
 
@@ -1704,7 +1769,7 @@ void AOss_TermProjectCharacter::PlayHitReaction(AActor* DamageCauser)
 		}
 	}
 
-	if (UAnimSequenceBase* Anim = HitReactAnimation.LoadSynchronous())
+	if (UAnimSequenceBase* Anim = KeepLoaded(HitReactAnimation.LoadSynchronous()))
 	{
 		if (UAnimInstance* AnimInstance = GetMesh() ? GetMesh()->GetAnimInstance() : nullptr)
 		{
@@ -1996,6 +2061,13 @@ void AOss_TermProjectCharacter::CloseLevelUpMenu()
 		PC->SetInputMode(FInputModeGameOnly());
 	}
 	UpdateRotationMode();
+
+	// opened from the main bonfire's rest menu: save the new levels and bring that menu back
+	if (bIsResting && !bIsStandingUp && LastBonfire)
+	{
+		SaveAtBonfire(LastBonfire);
+		ShowTravelMenu();
+	}
 }
 
 void AOss_TermProjectCharacter::StartResting(ABonfire* Bonfire)
@@ -2051,10 +2123,8 @@ void AOss_TermProjectCharacter::StartResting(ABonfire* Bonfire)
 	// the only place the game is saved
 	SaveAtBonfire(Bonfire);
 
-	if (CanTravelToMainBonfire())
-	{
-		ShowTravelMenu();
-	}
+	// travel (other bonfires) and/or level up (main bonfire after the 3 bosses); shows nothing if neither applies
+	ShowTravelMenu();
 }
 
 void AOss_TermProjectCharacter::SaveAtBonfire(ABonfire* Bonfire)
@@ -2084,6 +2154,10 @@ void AOss_TermProjectCharacter::SaveAtBonfire(ABonfire* Bonfire)
 
 	const bool bSaved = UGameplayStatics::SaveGameToSlot(Save, USoulsSaveGame::SlotName, USoulsSaveGame::UserIndex);
 	UE_LOG(LogOss_TermProject, Log, TEXT("Save at '%s': %s"), *GetNameSafe(Bonfire), bSaved ? TEXT("ok") : TEXT("FAILED"));
+	if (bSaved)
+	{
+		ShowSaveIndicator(GetWorld());
+	}
 }
 
 void AOss_TermProjectCharacter::LoadFromSave()
@@ -2197,8 +2271,8 @@ void AOss_TermProjectCharacter::ShowTitleScreen()
 
 	UGameplayStatics::SetGamePaused(this, true);
 	PC->SetShowMouseCursor(true);
+	// no widget focus: the title's root overlay can't take keyboard focus (focusing it logged an error)
 	FInputModeUIOnly InputMode;
-	InputMode.SetWidgetToFocus(TitleScreen);
 	InputMode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
 	PC->SetInputMode(InputMode);
 }
@@ -2346,13 +2420,50 @@ void AOss_TermProjectCharacter::ShowTravelMenu()
 {
 	APlayerController* PC = Cast<APlayerController>(GetController());
 	ULocalPlayer* LocalPlayer = PC ? PC->GetLocalPlayer() : nullptr;
-	if (TravelMenu.IsValid() || !LocalPlayer || !LocalPlayer->ViewportClient)
+	if (TravelMenu.IsValid() || bInLevelUpMenu || !LocalPlayer || !LocalPlayer->ViewportClient)
+	{
+		return;
+	}
+
+	// the FireGirl vanishes when the 3 bosses are down: from then on the main bonfire levels up instead
+	const UBossProgressSubsystem* Progress = GetWorld() ? GetWorld()->GetSubsystem<UBossProgressSubsystem>() : nullptr;
+	const bool bCanLevelUp = bIsResting && LastBonfire && LastBonfire->IsMainBonfire() && Progress && Progress->AreAllBossesDefeated();
+	const bool bCanTravel = CanTravelToMainBonfire();
+	if (!bCanLevelUp && !bCanTravel)
 	{
 		return;
 	}
 
 	TWeakObjectPtr<AOss_TermProjectCharacter> WeakThis(this);
 	static const FSlateRoundedBoxBrush Panel(FLinearColor(0.f, 0.f, 0.f, 0.75f), 12.f);
+	TSharedRef<SVerticalBox> Buttons = SNew(SVerticalBox);
+	if (bCanTravel)
+	{
+		Buttons->AddSlot().AutoHeight().HAlign(HAlign_Center)
+		[
+			HandDrawnUI::Button(TEXT("Travel"), 42.f, true, [WeakThis]()
+			{
+				if (WeakThis.IsValid())
+				{
+					WeakThis->TravelToMainBonfire();
+				}
+			})
+		];
+	}
+	if (bCanLevelUp)
+	{
+		Buttons->AddSlot().AutoHeight().HAlign(HAlign_Center)
+		[
+			HandDrawnUI::Button(TEXT("LevelUp"), 42.f, true, [WeakThis]()
+			{
+				if (WeakThis.IsValid() && WeakThis->bIsResting && !WeakThis->bIsStandingUp)
+				{
+					WeakThis->HideTravelMenu();
+					WeakThis->OpenLevelUpMenu(WeakThis->LastBonfire);
+				}
+			})
+		];
+	}
 	TravelMenu = SNew(SBox)
 		.HAlign(HAlign_Center)
 		.VAlign(VAlign_Bottom)
@@ -2369,13 +2480,7 @@ void AOss_TermProjectCharacter::ShowTravelMenu()
 				]
 				+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)
 				[
-					HandDrawnUI::Button(TEXT("Travel"), 42.f, true, [WeakThis]()
-					{
-						if (WeakThis.IsValid())
-						{
-							WeakThis->TravelToMainBonfire();
-						}
-					})
+					Buttons
 				]
 				+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0.f, 14.f, 0.f, 0.f)
 				[
@@ -2468,6 +2573,15 @@ void AOss_TermProjectCharacter::ArriveAtMainBonfire()
 		}
 	}
 	bTravelling = false;
+
+	// a finished camera fade calls APlayerCameraManager::StopAudioFade, which sets the primary volume back to 1.0
+	// (even with audio fading off) and wiped the Master Volume option: re-apply it once the fade-in is over
+	FTimerHandle VolumeTimer;
+	GetWorldTimerManager().SetTimer(VolumeTimer, FTimerDelegate::CreateWeakLambda(this, [this]()
+	{
+		GameOptions::ApplyVolume(GetWorld());
+	}), TravelFadeTime + 0.1f, false);
+	GameOptions::ApplyVolume(GetWorld());
 }
 
 void AOss_TermProjectCharacter::AdoptMainBonfire()
@@ -2481,6 +2595,10 @@ void AOss_TermProjectCharacter::AdoptMainBonfire()
 	{
 		RegisterMainBonfire(Main);
 		LastBonfire = Main;
+		if (bIsResting)
+		{
+			ShowTravelMenu();   // level up here once the 3 bosses are down
+		}
 		return;
 	}
 	// still streaming in: look again (up to ~5 s)
@@ -2517,7 +2635,7 @@ void AOss_TermProjectCharacter::StopResting()
 
 float AOss_TermProjectCharacter::PlayRestAnimation(const TSoftObjectPtr<UAnimSequenceBase>& Animation, float BlendIn, float BlendOut, int32 LoopCount)
 {
-	UAnimSequenceBase* Anim = Animation.LoadSynchronous();
+	UAnimSequenceBase* Anim = KeepLoaded(Animation.LoadSynchronous());
 	UAnimInstance* AnimInstance = GetMesh() ? GetMesh()->GetAnimInstance() : nullptr;
 	if (!Anim || !AnimInstance || !AnimInstance->PlaySlotAnimationAsDynamicMontage(Anim, RestSlotName, BlendIn, BlendOut, 1.f, LoopCount))
 	{

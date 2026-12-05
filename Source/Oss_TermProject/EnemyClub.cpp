@@ -1,6 +1,7 @@
 // Club giant: the basic enemy at 1.5x size with a huge two-handed club. Slow, heavy, readable swings; super armor (hits never flinch it).
 
 #include "EnemyClub.h"
+#include "KeepLoaded.h"
 #include "StatsComponent.h"
 #include "MeleeHitComponent.h"
 #include "Animation/AnimInstance.h"
@@ -109,7 +110,7 @@ void AEnemyClub::BeginPlay()
 
 	for (TSoftObjectPtr<UAnimSequenceBase>* Anim : { &IdleAnim, &SweepAnim, &SweepBackAnim, &SlamAnim })
 	{
-		Anim->LoadSynchronous();
+		KeepLoaded(Anim->LoadSynchronous());
 	}
 
 	// placed actors saved this array when it held the old engine-shape parts (now deleted -> null entries): rebuild it

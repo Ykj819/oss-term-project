@@ -1,6 +1,7 @@
 // Giant wolf boss: circles the player, claws / bites in reach, charges from afar, leaps back when crowded.
 
 #include "WolfBoss.h"
+#include "KeepLoaded.h"
 #include "DeathSmoke.h"
 #include "WolfAnimInstance.h"
 #include "StatsComponent.h"
@@ -127,7 +128,7 @@ void AWolfBoss::BeginPlay()
 		}
 	}
 
-	if (UClass* Class = AnimClass.LoadSynchronous())
+	if (UClass* Class = KeepLoaded(AnimClass.LoadSynchronous()))
 	{
 		GetMesh()->SetAnimInstanceClass(Class);
 	}
@@ -140,7 +141,7 @@ void AWolfBoss::BeginPlay()
 	for (TSoftObjectPtr<UAnimSequenceBase>* Anim : { &WalkForwardAnim, &WalkLeftAnim, &WalkRightAnim, &TurnLeftAnim, &TurnRightAnim,
 		&ClawRightAnim, &ClawLeftAnim, &BiteAnim, &ChargeAnim, &JumpBackAnim })
 	{
-		Anim->LoadSynchronous();
+		KeepLoaded(Anim->LoadSynchronous());
 	}
 
 	// also at runtime, so instances placed before this change don't keep blocking the player

@@ -1,6 +1,7 @@
 // Autumn tree boss: stationary, branch attacks in front, root spikes everywhere else, phase 2 leaf storm.
 
 #include "TreeBoss.h"
+#include "KeepLoaded.h"
 #include "DeathSmoke.h"
 #include "RootSpike.h"
 #include "StatsComponent.h"
@@ -140,7 +141,7 @@ void ATreeBoss::BeginPlay()
 		}
 	}
 
-	if (UClass* Class = AnimClass.LoadSynchronous())
+	if (UClass* Class = KeepLoaded(AnimClass.LoadSynchronous()))
 	{
 		GetMesh()->SetAnimInstanceClass(Class);
 	}
@@ -152,7 +153,7 @@ void ATreeBoss::BeginPlay()
 
 	for (TSoftObjectPtr<UAnimSequenceBase>* Anim : { &IdleAnim, &SlamRightAnim, &SlamLeftAnim, &SweepAnim, &SummonAnim, &RoarAnim, &DeathAnim })
 	{
-		if (!Anim->LoadSynchronous())
+		if (!KeepLoaded(Anim->LoadSynchronous()))
 		{
 			UE_LOG(LogOss_TermProject, Warning, TEXT("'%s': animation %s not found (import Export/Tree_*.fbx into /Game/Characters/Tree/Anims)"), *GetNameSafe(this), *Anim->ToString());
 		}

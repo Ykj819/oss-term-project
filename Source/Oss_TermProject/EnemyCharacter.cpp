@@ -1,6 +1,7 @@
 // Basic Soulslike melee enemy: notices the player, walks up, attacks with a readable wind-up, flinches when hit, dies
 
 #include "EnemyCharacter.h"
+#include "KeepLoaded.h"
 #include "StatsComponent.h"
 #include "MeleeHitComponent.h"
 #include "AIController.h"
@@ -121,10 +122,10 @@ void AEnemyCharacter::BeginPlay()
 
 	for (TSoftObjectPtr<UAnimSequenceBase>& Anim : AttackAnimations)
 	{
-		Anim.LoadSynchronous();
+		KeepLoaded(Anim.LoadSynchronous());
 	}
-	HeavyAttackAnimation.LoadSynchronous();
-	HitReactAnimation.LoadSynchronous();
+	KeepLoaded(HeavyAttackAnimation.LoadSynchronous());
+	KeepLoaded(HitReactAnimation.LoadSynchronous());
 
 	// shown/hidden in game through bHiddenInGame (UpdateHealthBar)
 	HealthBarBack->SetVisibility(true);

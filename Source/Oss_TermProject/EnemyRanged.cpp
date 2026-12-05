@@ -1,6 +1,7 @@
 // Ranged enemy: keeps its distance and throws rocks in an arc; backs off when the player closes in, shoves when cornered
 
 #include "EnemyRanged.h"
+#include "KeepLoaded.h"
 #include "EnemyProjectile.h"
 #include "StatsComponent.h"
 #include "Animation/AnimInstance.h"
@@ -81,8 +82,8 @@ void AEnemyRanged::BeginPlay()
 		EnemyStats->RestoreAll();
 	}
 
-	ThrowAnimation.LoadSynchronous();
-	FallbackThrowAnimation.LoadSynchronous();
+	KeepLoaded(ThrowAnimation.LoadSynchronous());
+	KeepLoaded(FallbackThrowAnimation.LoadSynchronous());
 
 	// palm bone may be missing on some mannequin meshes
 	if (!GetMesh()->DoesSocketExist(RockHandBone))
@@ -264,8 +265,10 @@ void AEnemyRanged::ReleaseRock()
 	Target += FVector(PlayerVelocity.X, PlayerVelocity.Y, 0.f) * FlightTime * ThrowLead;
 
 	FVector LaunchVelocity;
-	const bool bSolved = UGameplayStatics::SuggestProjectileVelocity(this, LaunchVelocity, Start, Target, ThrowSpeed,
-		false, 0.f, GravityZ, ESuggestProjVelocityTraceOption::DoNotTrace);
+	UGameplayStatics::FSuggestProjectileVelocityParameters Toss(this, Start, Target, ThrowSpeed);
+	Toss.OverrideGravityZ = GravityZ;
+	Toss.TraceOption = ESuggestProjVelocityTraceOption::DoNotTrace;
+	const bool bSolved = UGameplayStatics::SuggestProjectileVelocity(Toss, LaunchVelocity);
 	if (!bSolved)
 	{
 		// out of reach at this speed: throw at 45 degrees toward it

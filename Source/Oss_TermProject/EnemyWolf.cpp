@@ -2,6 +2,7 @@
 // then leaps at the player and bites in mid-air. After landing it pauses (punish window), runs off to get distance and comes again.
 
 #include "EnemyWolf.h"
+#include "KeepLoaded.h"
 #include "StatsComponent.h"
 #include "MeleeHitComponent.h"
 #include "BossAudioComponent.h"
@@ -91,7 +92,7 @@ void AEnemyWolf::BeginPlay()
 		}
 	}
 
-	if (UClass* Class = WolfAnimClass.LoadSynchronous())
+	if (UClass* Class = KeepLoaded(WolfAnimClass.LoadSynchronous()))
 	{
 		GetMesh()->SetAnimInstanceClass(Class);
 	}
@@ -104,8 +105,8 @@ void AEnemyWolf::BeginPlay()
 	{
 		AnimInstance->SetRootMotionMode(ERootMotionMode::IgnoreRootMotion);
 	}
-	RunAnim.LoadSynchronous();
-	JumpBiteAnim.LoadSynchronous();
+	KeepLoaded(RunAnim.LoadSynchronous());
+	KeepLoaded(JumpBiteAnim.LoadSynchronous());
 
 	if (UStatsComponent* EnemyStats = FindComponentByClass<UStatsComponent>())
 	{

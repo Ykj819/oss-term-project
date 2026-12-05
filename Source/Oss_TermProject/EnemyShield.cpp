@@ -1,6 +1,7 @@
 // Shield enemy (plush bear, darker): holds an iron tower shield in both hands, its only attack is a short shield rush; stands still for a while after each rush (the opening)
 
 #include "EnemyShield.h"
+#include "KeepLoaded.h"
 #include "StatsComponent.h"
 #include "MeleeHitComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -83,7 +84,7 @@ void AEnemyShield::BeginPlay()
 
 	for (TSoftObjectPtr<UAnimSequenceBase>* Anim : { &HoldAnim, &BraceAnim, &PushAnim })
 	{
-		Anim->LoadSynchronous();
+		KeepLoaded(Anim->LoadSynchronous());
 	}
 	PlayShieldPose(HoldAnim, 0.f);
 }
