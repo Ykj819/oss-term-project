@@ -22,6 +22,26 @@
 
 ---
 
+## 데모 영상
+
+<p align="center">
+  <a href="https://youtu.be/1RvnrNQ4HoE">
+    <img src="https://img.youtube.com/vi/1RvnrNQ4HoE/maxresdefault.jpg" alt="CUTEY SOUL 플레이 영상" width="80%">
+  </a>
+  <br>
+  ▶ <a href="https://youtu.be/1RvnrNQ4HoE">YouTube에서 보기</a>
+</p>
+
+---
+
+## 다운로드 (Windows)
+
+[Releases](../../releases) 페이지에서 `CUTEY_SOUL_Windows_v1.0.1.zip` 을 받아 압축을 풀고 `Oss_TermProject.exe` 를 실행하세요.
+(Windows 10/11 64비트, DirectX 12 지원 그래픽카드 필요. 실행이 안 되면 압축 폴더 안
+`Engine/Extras/Redist/en-us/vc_redist.x64.exe` 를 먼저 설치하세요.)
+
+---
+
 ## 주요 기능
 
 ### 전투
@@ -29,20 +49,19 @@
 - 막기(우클릭)와 **퍼펙트 가드**, 가드 브레이크
 - 구르기 회피(무적 시간), 락온(Q)
 - 물약 4개, 1개당 최대 체력의 60% 회복 (화톳불에서 충전)
-- 타격 이펙트, 히트스톱, 카메라 흔들림, 무기 궤적
 
 ### 성장과 저장
 - 적을 쓰러뜨려 얻은 소울로 **FireGirl** 에게서 레벨업
 - 화톳불 휴식 시 자동 저장, 메인 화톳불로 빠른 이동
-- 죽으면 마지막 화톳불에서 부활, 떨어뜨린 소울 회수
+- 죽으면 마지막 화톳불에서 부활, 떨어뜨린 소울 직접 회수
 
 ### 적과 보스
 | 보스 | 특징 |
 |---|---|
 | **Fishman** | 내려찍기, 점프 강타, 짓밟기. 2페이즈에 비가 내림 |
 | **Great Grey Wolf** | 빠른 할퀴기 연속 공격, 눈보라 |
-| **Crimson Grove** (7m 나무) | 제자리에서 뿌리 가시와 낙엽 폭풍 |
-| **The Painter** (최종 보스) | 거대한 무기를 소환(검 휩쓸기·검의 비·창·도끼·화살) |
+| **Crimson Grove** | 제자리에서 뿌리 가시와 낙엽 폭풍 |
+| **The Painter** | 거대한 무기를 소환(검 휩쓸기·검의 비·창·도끼·화살) |
 
 일반 적: 곰·토끼 인형 근접병, 원거리병, 방패병, 늑대, 플레이어에게 달라붙는 거머리 등
 
@@ -140,6 +159,7 @@ Export/Sounds/            사운드 생성 스크립트와 wav
 ## 참고 자료 / Reference
 
 전체적인 프로젝트는 게임 **DARK SOUL**에 영감을 받아 제작하였습니다.
+
 이 프로젝트에는 직접 작성하지 않은 코드·에셋과 AI 도구의 도움을 받은 부분이 포함되어 있습니다.
 
 ### 코드
@@ -170,7 +190,7 @@ Export/Sounds/            사운드 생성 스크립트와 wav
 |---|---|
 | 소스 코드 (`Source/`, `Tools/`, `Export/**/scripts/`) — 아래 Epic 템플릿 코드 제외 | MIT License ([LICENSE](LICENSE)) |
 | Epic Games 템플릿 코드 (`Variant_*` 폴더, 템플릿에서 유래한 부분) | Unreal Engine EULA |
-| 직접 제작한 아트 · 손그림 UI · 효과음 | CC BY-NC 4.0 © 유경준 |
+| 직접 제작한 아트 · 손그림 UI · 효과음 | CC BY 4.0 © 유경준 |
 | Unreal Engine 및 Epic Games 템플릿 애셋 (마네킹, 기본 애니메이션 등) | Unreal Engine EULA |
 | 기사 / 최종 보스 원본 모델 | Tripo AI로 생성 (Tripo 이용약관) |
 | 타이틀 / 최종 보스 음악 | Suno AI로 생성 (Suno 이용약관) |
