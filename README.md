@@ -1,8 +1,4 @@
 <p align="center">
-  <img src="Export/Textures/Title/T_Title_Logo.png" alt="CUTEY SOUL" width="600">
-</p>
-
-<p align="center">
   <b>CUTEY SOUL</b> — 귀엽지만 만만하지 않은 소울라이크 액션 게임<br>
   Unreal Engine 5.8 · C++ · Ver 1.0.1
 </p>
@@ -12,14 +8,13 @@
 ## 소개
 
 **CUTEY SOUL**은 부드럽고 귀여운 스타일라이즈드 세계에서 펼쳐지는 소울라이크 액션 게임입니다.
-플레이어는 나무 검을 든 기사가 되어 인형 같은 적들과 네 명의 보스를 쓰러뜨리고, 마지막 보스인
+플레이어는 나무 검을 든 기사가 되어 인형 같은 적들과 보스들을 쓰러뜨리고, 마지막 보스인
 **화가(The Painter)** 를 물리쳐 "현실 세계"로 돌아가야 합니다.
 
 - 화톳불(Bonfire)에서 휴식하면 저장되고, 대신 적이 되살아납니다.
 - 죽으면 소울을 그 자리에 떨어뜨리고, 다시 가서 주워야 합니다.
 - 모든 UI(타이틀, HUD, 메뉴, 숫자)는 **직접 손으로 그린 그림**으로 만들었습니다.
 
-> 스크린샷 자리: 아래 이미지 경로에 캡처를 넣어 주세요 (`Docs/Screenshots/`).
 
 <p align="center">
   <img src="Docs/Screenshots/title.png" alt="타이틀 화면" width="80%">
@@ -37,7 +32,7 @@
 - 타격 이펙트, 히트스톱, 카메라 흔들림, 무기 궤적
 
 ### 성장과 저장
-- 적을 쓰러뜨려 얻은 소울로 **불 소녀(FireGirl)** 에게서 레벨업 (Vigor / Endurance / Strength)
+- 적을 쓰러뜨려 얻은 소울로 **FireGirl** 에게서 레벨업
 - 화톳불 휴식 시 자동 저장, 메인 화톳불로 빠른 이동
 - 죽으면 마지막 화톳불에서 부활, 떨어뜨린 소울 회수
 
@@ -47,7 +42,7 @@
 | **Fishman** | 내려찍기, 점프 강타, 짓밟기. 2페이즈에 비가 내림 |
 | **Great Grey Wolf** | 빠른 할퀴기 연속 공격, 눈보라 |
 | **Crimson Grove** (7m 나무) | 제자리에서 뿌리 가시와 낙엽 폭풍 |
-| **The Painter** (최종 보스) | 거대한 무기를 소환(검 휩쓸기·검의 비·창·도끼·화살), 가까이 가면 뒤로 크게 도약 |
+| **The Painter** (최종 보스) | 거대한 무기를 소환(검 휩쓸기·검의 비·창·도끼·화살) |
 
 일반 적: 곰·토끼 인형 근접병, 원거리병, 방패병, 늑대, 플레이어에게 달라붙는 거머리 등
 
@@ -136,16 +131,15 @@ Export/Sounds/            사운드 생성 스크립트와 wav
 
 ## 제작
 
-**SEOULTECH 23101197 유경준** — 오픈소스소프트웨어 텀 프로젝트
-
 - 게임 디자인, 손그림 UI, 캐릭터 디자인: 유경준
 - 타이틀 / 최종 보스 음악: Suno AI로 생성 (Made with Suno)
-- 사용 엔진·도구: Unreal Engine 5.8, Blender 5.2, Tripo AI, Suno AI
+- 사용 엔진·도구: Unreal Engine 5.8, Blender 5.2, Tripo AI, Suno AI, Claude Code
 
 ---
 
 ## 참고 자료 / Reference
 
+전체적인 프로젝트는 게임 **DARK SOUL**에 영감을 받아 제작하였습니다.
 이 프로젝트에는 직접 작성하지 않은 코드·에셋과 AI 도구의 도움을 받은 부분이 포함되어 있습니다.
 
 ### 코드
@@ -182,19 +176,3 @@ Export/Sounds/            사운드 생성 스크립트와 wav
 | 타이틀 / 최종 보스 음악 | Suno AI로 생성 (Suno 이용약관) |
 
 ---
-
-## 스크린샷 목록 (TODO)
-
-`Docs/Screenshots/` 폴더를 만들고 아래 이름으로 저장하면 위 이미지가 표시됩니다.
-
-| 파일 | 찍을 장면 |
-|---|---|
-| `title.png` | 타이틀 화면 |
-| `combat.png` | 일반 적과의 전투 (적 머리 위 체력바가 보이게) |
-| `boss.png` | 보스전 (보스 이름·체력바, 소환 무기) |
-| `hud.png` | 화톳불 앞 (REST 프롬프트, 물약, 소울) |
-| `menu.png` | 일시정지 메뉴 또는 레벨업 메뉴 |
-| `world.png` | 풍경 (숲, 동굴 터널 등) |
-
-> 캡처 방법: Play 중 `~` 키로 콘솔을 열고 `HighResShot 1` 입력 → `Saved/Screenshots/WindowsEditor/` 에 PNG로 저장됩니다.
-> UI까지 함께 찍으려면 Windows 캡처(Win + Shift + S)를 쓰세요 (HighResShot은 Slate UI가 빠질 수 있음).
