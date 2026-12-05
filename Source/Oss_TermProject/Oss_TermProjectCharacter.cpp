@@ -70,6 +70,7 @@ static TAutoConsoleVariable<int32> CVarFootstepDebug(TEXT("Footstep.Debug"), 0,
 #include "Kismet/KismetSystemLibrary.h"
 #include "BossProgressSubsystem.h"
 #include "Containers/Ticker.h"
+#include "Widgets/Layout/SGridPanel.h"
 #include "Styling/CoreStyle.h"
 #include "Widgets/SBoxPanel.h"
 #include "Widgets/SOverlay.h"
@@ -81,6 +82,95 @@ static TAutoConsoleVariable<int32> CVarFootstepDebug(TEXT("Footstep.Debug"), 0,
 
 namespace
 {
+	// Controls guide shown when a NEW GAME starts (user, 2026-12-06); E closes it (DoInteract). Game keeps running.
+	TWeakPtr<SWidget> GControlsGuide;
+	TWeakObjectPtr<UGameViewportClient> GControlsGuideViewport;
+
+	void ShowControlsGuide(UWorld* World)
+	{
+		UGameViewportClient* Viewport = World ? World->GetGameViewport() : nullptr;
+		if (!Viewport || GControlsGuide.IsValid())
+		{
+			return;
+		}
+		static const TCHAR* Rows[][2] = {
+			{ TEXT("W A S D"), TEXT("\uC774\uB3D9") },
+			{ TEXT("\uB9C8\uC6B0\uC2A4"), TEXT("\uCE74\uBA54\uB77C") },
+			{ TEXT("Shift (\uB204\uB974\uACE0 \uC788\uAE30)"), TEXT("\uB2EC\uB9AC\uAE30") },
+			{ TEXT("\uC88C\uD074\uB9AD"), TEXT("\uC57D\uACF5\uACA9") },
+			{ TEXT("Shift + \uC88C\uD074\uB9AD"), TEXT("\uAC15\uACF5\uACA9") },
+			{ TEXT("\uC6B0\uD074\uB9AD (\uB204\uB974\uACE0 \uC788\uAE30)"), TEXT("\uB9C9\uAE30") },
+			{ TEXT("Space"), TEXT("\uAD6C\uB974\uAE30") },
+			{ TEXT("Q"), TEXT("\uB77D\uC628") },
+			{ TEXT("E"), TEXT("\uC0C1\uD638\uC791\uC6A9 (\uD654\uD1B3\uBD88, NPC)") },
+			{ TEXT("R"), TEXT("\uBB3C\uC57D \uB9C8\uC2DC\uAE30") },
+			{ TEXT("Esc / P"), TEXT("\uC77C\uC2DC\uC815\uC9C0 \uBA54\uB274") },
+		};
+		const FSlateFontInfo TitleFont = FCoreStyle::GetDefaultFontStyle("Bold", 20);
+		const FSlateFontInfo KeyFont = FCoreStyle::GetDefaultFontStyle("Bold", 14);
+		const FSlateFontInfo TextFont = FCoreStyle::GetDefaultFontStyle("Regular", 14);
+		const FLinearColor KeyColor(1.f, 0.82f, 0.45f);
+
+		TSharedRef<SGridPanel> Grid = SNew(SGridPanel);
+		for (int32 i = 0; i < UE_ARRAY_COUNT(Rows); ++i)
+		{
+			Grid->AddSlot(0, i).Padding(FMargin(0.f, 4.f, 36.f, 4.f))
+			[
+				SNew(STextBlock).Text(FText::FromString(Rows[i][0])).Font(KeyFont).ColorAndOpacity(KeyColor)
+			];
+			Grid->AddSlot(1, i).Padding(FMargin(0.f, 4.f))
+			[
+				SNew(STextBlock).Text(FText::FromString(Rows[i][1])).Font(TextFont).ColorAndOpacity(FLinearColor(0.92f, 0.92f, 0.92f))
+			];
+		}
+
+		// opaque black panel (user)
+		static const FSlateRoundedBoxBrush Panel(FLinearColor::Black, 14.f);
+		TSharedRef<SWidget> Widget = SNew(SBox)
+			.HAlign(HAlign_Center)
+			.VAlign(VAlign_Center)
+			.Visibility(EVisibility::HitTestInvisible)
+			[
+				SNew(SBorder)
+				.BorderImage(&Panel)
+				.Padding(FMargin(40.f, 26.f))
+				[
+					SNew(SVerticalBox)
+					+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0.f, 0.f, 0.f, 16.f)
+					[
+						SNew(STextBlock).Text(FText::FromString(TEXT("\uC870\uC791\uBC95"))).Font(TitleFont).ColorAndOpacity(FLinearColor::White)
+					]
+					+ SVerticalBox::Slot().AutoHeight()
+					[
+						Grid
+					]
+					+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0.f, 20.f, 0.f, 0.f)
+					[
+						SNew(STextBlock).Text(FText::FromString(TEXT("[E] \uB2EB\uAE30"))).Font(TextFont).ColorAndOpacity(FLinearColor(0.65f, 0.65f, 0.65f))
+					]
+				]
+			];
+		Viewport->AddViewportWidgetContent(Widget, 40);
+		GControlsGuide = Widget;
+		GControlsGuideViewport = Viewport;
+	}
+
+	/** Removes the guide; true if it was open */
+	bool CloseControlsGuide()
+	{
+		TSharedPtr<SWidget> Widget = GControlsGuide.Pin();
+		GControlsGuide.Reset();
+		if (!Widget.IsValid())
+		{
+			return false;
+		}
+		if (UGameViewportClient* Viewport = GControlsGuideViewport.Get())
+		{
+			Viewport->RemoveViewportWidgetContent(Widget.ToSharedRef());
+		}
+		return true;
+	}
+
 	// Small "Save.." note in the top right corner after a bonfire save (user, 2026-12-06): fades in, holds, fades out
 	// on real time (works while paused), then removes itself. A second save restarts it.
 	void ShowSaveIndicator(UWorld* World)
@@ -1474,6 +1564,12 @@ void AOss_TermProjectCharacter::ApplyPendingBodyMesh()
 
 void AOss_TermProjectCharacter::DoInteract()
 {
+	// the new-game controls guide: E closes it and does nothing else
+	if (CloseControlsGuide())
+	{
+		return;
+	}
+
 	// a leech stuck to the body: E tugs at it (works even mid-attack / staggered), nothing else happens
 	if (!Stats->IsDead() && AEnemyLeech::TryShakeOff(this))
 	{
@@ -2242,7 +2338,9 @@ void AOss_TermProjectCharacter::ShowTitleScreen()
 {
 	if (GSkipTitleOnce)
 	{
+		// restarted by NEW GAME: show the controls
 		GSkipTitleOnce = false;
+		ShowControlsGuide(GetWorld());
 		return;
 	}
 	APlayerController* PC = Cast<APlayerController>(GetController());
@@ -2308,6 +2406,7 @@ void AOss_TermProjectCharacter::StartNewGame()
 	{
 		// nothing was loaded: this world already is a new game
 		CloseTitleScreen();
+		ShowControlsGuide(GetWorld());
 		return;
 	}
 	UGameplayStatics::DeleteGameInSlot(USoulsSaveGame::SlotName, USoulsSaveGame::UserIndex);

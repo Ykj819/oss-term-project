@@ -11,7 +11,7 @@ SRC = os.path.join(PROJ, "Export", "Sounds", "Combat")
 eal = unreal.EditorAssetLibrary
 tools = unreal.AssetToolsHelpers.get_asset_tools()
 log = lambda m: unreal.log_warning("COMBATSFX " + m)
-LOOPS = {"StormWind", "BossMusic", "RainLoop", "BonfireLoop", "AmbForest", "AmbCave", "SnowWind", "TitleMusic"}      # played by UBossAudioComponent as looping 2D sounds
+LOOPS = {"StormWind", "BossMusic", "RainLoop", "BonfireLoop", "AmbForest", "AmbCave", "SnowWind", "TitleMusic", "LastBossMusic"}      # played by UBossAudioComponent as looping 2D sounds
 
 total = 0
 for folder in sorted(d for d in os.listdir(SRC) if os.path.isdir(os.path.join(SRC, d))):

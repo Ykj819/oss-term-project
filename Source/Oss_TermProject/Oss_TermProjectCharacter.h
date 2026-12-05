@@ -533,11 +533,11 @@ protected:
 
 	/** Potions per refill */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Potion", meta = (ClampMin = 0))
-	int32 MaxPotionCharges = 8;
+	int32 MaxPotionCharges = 4;
 
 	/** Potions left */
 	UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, Category="Potion")
-	int32 PotionCharges = 8;
+	int32 PotionCharges = 4;
 
 	/** Health restored per potion, as a fraction of max health */
 	UPROPERTY(EditAnywhere, Category="Potion", meta = (ClampMin = 0, ClampMax = 1))
