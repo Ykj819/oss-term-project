@@ -27,6 +27,6 @@ Export/**/scripts/). It does NOT cover:
     samples (e.g. Source/Oss_TermProject/Variant_*, the parts of the template
     classes written by Epic Games, the UE5 mannequin and its animations):
     those are governed by the Unreal Engine EULA.
-  - Original art, hand-drawn UI and sounds: CC BY-NC 4.0 (see README.md).
+  - Original art, hand-drawn UI and sounds: CC BY 4.0 (see README.md).
   - Models generated with Tripo AI and music generated with Suno AI: subject to
     those services' terms.
