@@ -60,14 +60,6 @@ protected:
 	UPROPERTY(EditAnywhere, Category="Interaction")
 	bool bRequireLineOfSight = true;
 
-	/** Shows "[E] <prompt>" as an on-screen debug message until a real prompt UI exists */
-	UPROPERTY(EditAnywhere, Category="Interaction")
-	bool bShowDebugPrompt = true;
-
-	/** Key name shown in the debug prompt */
-	UPROPERTY(EditAnywhere, Category="Interaction")
-	FString DebugPromptKey = TEXT("E");
-
 	UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, Category="Interaction")
 	TObjectPtr<AActor> FocusedTarget;
 

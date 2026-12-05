@@ -9,7 +9,8 @@
 ULockOnWidget::ULockOnWidget(const FObjectInitializer& ObjectInitializer)
 	: Super(ObjectInitializer)
 {
-	static ConstructorHelpers::FObjectFinder<UTexture2D> Ring(TEXT("/Game/UI/T_LockOnRing.T_LockOnRing"));
+	// the user's hand-drawn pink ring (Tools/import_hand_ui.py); old generated ring: /Game/UI/T_LockOnRing
+	static ConstructorHelpers::FObjectFinder<UTexture2D> Ring(TEXT("/Game/UI/HandDrawn/T_HD_LockOn.T_HD_LockOn"));
 	if (Ring.Succeeded())
 	{
 		MarkerTexture = Ring.Object;

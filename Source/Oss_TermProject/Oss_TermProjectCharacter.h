@@ -105,7 +105,7 @@ protected:
 	UPROPERTY(EditAnywhere, Category="Input")
 	UInputAction* AttackAction;
 
-	/** Equip/unequip stick Input Action (optional; if unset, one mapped to the 1 key is created at runtime) */
+	/** Unused: the weapon is always in the hand (no swap key any more) */
 	UPROPERTY(EditAnywhere, Category="Input")
 	UInputAction* EquipStickAction;
 
@@ -258,16 +258,16 @@ protected:
 
 	/** Damage of each attack */
 	UPROPERTY(EditAnywhere, Category="Combat|Damage", meta = (ClampMin = 0))
-	float UnarmedLightDamage = 10.f;
+	float UnarmedLightDamage = 20.f;	// x2 (user, 2026-12-06)
 
 	UPROPERTY(EditAnywhere, Category="Combat|Damage", meta = (ClampMin = 0))
-	float UnarmedHeavyDamage = 25.f;
+	float UnarmedHeavyDamage = 50.f;
 
 	UPROPERTY(EditAnywhere, Category="Combat|Damage", meta = (ClampMin = 0))
-	float StickLightDamage = 15.f;
+	float StickLightDamage = 30.f;
 
 	UPROPERTY(EditAnywhere, Category="Combat|Damage", meta = (ClampMin = 0))
-	float StickHeavyDamage = 35.f;
+	float StickHeavyDamage = 70.f;
 
 	/** Part of each attack animation (0..1 of its length) during which it can hit */
 	UPROPERTY(EditAnywhere, Category="Combat|Damage")
@@ -533,15 +533,15 @@ protected:
 
 	/** Potions per refill */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Potion", meta = (ClampMin = 0))
-	int32 MaxPotionCharges = 5;
+	int32 MaxPotionCharges = 8;
 
 	/** Potions left */
 	UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, Category="Potion")
-	int32 PotionCharges = 5;
+	int32 PotionCharges = 8;
 
-	/** Health restored per potion */
-	UPROPERTY(EditAnywhere, Category="Potion", meta = (ClampMin = 0))
-	float PotionHealAmount = 40.f;
+	/** Health restored per potion, as a fraction of max health */
+	UPROPERTY(EditAnywhere, Category="Potion", meta = (ClampMin = 0, ClampMax = 1))
+	float PotionHealPercent = 0.6f;
 
 	/** When the health is restored, as a fraction of the animation (the moment the bottle is at the mouth) */
 	UPROPERTY(EditAnywhere, Category="Potion", meta = (ClampMin = 0, ClampMax = 1))
@@ -1004,7 +1004,24 @@ public:
 	/** Quit the game (ends PIE in the editor) */
 	void QuitFromTitle();
 
+	// ---- Pause menu (SPauseMenu): Esc / P ----
+
+	/** Opens the pause menu (game paused), or closes it when open */
+	void TogglePauseMenu();
+
+	/** CONTINUE: closes the menu and unpauses */
+	void ClosePauseMenu();
+
+	/** TO TITLE: reloads the level, which shows the title (play continues from the last bonfire save) */
+	void ReturnToTitle();
+
 protected:
+
+	/** Pause menu Input Action (runtime: Esc and P; P because Esc ends PIE in the editor) */
+	UPROPERTY(Transient)
+	TObjectPtr<UInputAction> PauseAction;
+
+	TSharedPtr<class SWidget> PauseMenu;
 
 	/** Initialize input action bindings */
 	virtual void SetupPlayerInputComponent(class UInputComponent* PlayerInputComponent) override;

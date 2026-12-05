@@ -1,13 +1,14 @@
-// Souls-style boss health bar at the bottom of the screen.
+// Souls-style boss health bar at the bottom of the screen (hand-drawn name + paint bar, HandDrawnUI).
 
 #include "BossHealthBar.h"
 #include "StatsComponent.h"
+#include "DelayedBarValue.h"
+#include "HandDrawnUI.h"
 #include "Engine/GameViewportClient.h"
 #include "Engine/World.h"
 #include "Styling/CoreStyle.h"
 #include "Widgets/SBoxPanel.h"
 #include "Widgets/SOverlay.h"
-#include "Widgets/Images/SImage.h"
 #include "Widgets/Layout/SBox.h"
 #include "Widgets/Text/STextBlock.h"
 
@@ -20,43 +21,55 @@ void BossHealthBar::Show(UWorld* World, TSharedPtr<SWidget>& InOutWidget, const 
 	}
 
 	TWeakObjectPtr<UStatsComponent> WeakStats(Stats);
-	const FSlateBrush* White = FCoreStyle::Get().GetBrush("WhiteBrush");
 	constexpr float BarWidth = 900.f;
+	constexpr float BarHeight = 24.f;
+	auto Fraction = [WeakStats]() -> float
+	{
+		const UStatsComponent* S = WeakStats.Get();
+		return S && S->GetMaxHealth() > 0.f ? FMath::Clamp(S->GetHealth() / S->GetMaxHealth(), 0.f, 1.f) : 0.f;
+	};
+	TSharedRef<FDelayedBarValue> Trail = MakeShared<FDelayedBarValue>();
+	Trail->MinRate = 0.06f;		// bar fractions / s
+
+	// hand-drawn name when there is one, else text
+	const FString NameImage = HandDrawnUI::BossNameImage(BossName);
+	TSharedRef<SWidget> Name = !NameImage.IsEmpty() && HandDrawnUI::Brush(NameImage)
+		? HandDrawnUI::Image(NameImage, 44.f)
+		: StaticCastSharedRef<SWidget>(SNew(STextBlock)
+			.Text(BossName)
+			.Font(FCoreStyle::GetDefaultFontStyle("Bold", 18))
+			.ColorAndOpacity(FLinearColor(0.95f, 0.9f, 0.75f))
+			.ShadowOffset(FVector2D(1.f, 1.f)));
 
 	InOutWidget = SNew(SBox)
 		.HAlign(HAlign_Center)
 		.VAlign(VAlign_Bottom)
-		.Padding(FMargin(0.f, 0.f, 0.f, 110.f))
+		.Padding(FMargin(0.f, 0.f, 0.f, 100.f))
+		.Visibility(EVisibility::HitTestInvisible)
 		[
 			SNew(SVerticalBox)
-			+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 0.f, 0.f, 6.f)
+			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Left).Padding(0.f, 0.f, 0.f, 4.f)
 			[
-				SNew(STextBlock)
-				.Text(BossName)
-				.Font(FCoreStyle::GetDefaultFontStyle("Bold", 18))
-				.ColorAndOpacity(FLinearColor(0.95f, 0.9f, 0.75f))
-				.ShadowOffset(FVector2D(1.f, 1.f))
+				Name
 			]
 			+ SVerticalBox::Slot().AutoHeight()
 			[
-				SNew(SBox).WidthOverride(BarWidth + 4.f).HeightOverride(16.f)
+				SNew(SBox).WidthOverride(BarWidth).HeightOverride(BarHeight)
 				[
 					SNew(SOverlay)
-					+ SOverlay::Slot()
+					+ SOverlay::Slot().HAlign(HAlign_Left)
 					[
-						SNew(SImage).Image(White).ColorAndOpacity(FLinearColor(0.f, 0.f, 0.f, 0.75f))
+						HandDrawnUI::BarFill(TEXT("BarHP"), 1.f, BarWidth, BarHeight, FSlateColor(FLinearColor(0.f, 0.f, 0.f, 0.6f)))
 					]
-					+ SOverlay::Slot().HAlign(HAlign_Left).Padding(2.f)
+					// delayed yellow trail: shows the damage just dealt, then drains
+					+ SOverlay::Slot().HAlign(HAlign_Left)
 					[
-						SNew(SBox)
-						.WidthOverride_Lambda([WeakStats, BarWidth]()
-						{
-							const UStatsComponent* S = WeakStats.Get();
-							return FOptionalSize(S ? BarWidth * FMath::Clamp(S->GetHealth() / S->GetMaxHealth(), 0.f, 1.f) : 0.f);
-						})
-						[
-							SNew(SImage).Image(White).ColorAndOpacity(FLinearColor(0.6f, 0.04f, 0.04f))
-						]
+						HandDrawnUI::BarFill(TEXT("BarTrail"), TAttribute<float>::CreateLambda([Fraction, Trail]() { return Trail->Update(Fraction()); }),
+							BarWidth, BarHeight)
+					]
+					+ SOverlay::Slot().HAlign(HAlign_Left)
+					[
+						HandDrawnUI::BarFill(TEXT("BarHP"), TAttribute<float>::CreateLambda(Fraction), BarWidth, BarHeight)
 					]
 				]
 			]

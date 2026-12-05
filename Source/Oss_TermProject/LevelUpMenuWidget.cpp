@@ -1,90 +1,113 @@
-// Temporary level-up menu (Slate, no assets needed). Opened by talking to the FireGirl. Replace with a UMG widget later.
+// Level-up menu (Slate, the user's hand-drawn images via HandDrawnUI). Opened by talking to the FireGirl.
 
 #include "LevelUpMenuWidget.h"
 #include "Oss_TermProjectCharacter.h"
 #include "StatsComponent.h"
-#include "Styling/CoreStyle.h"
+#include "HandDrawnUI.h"
+#include "Brushes/SlateRoundedBoxBrush.h"
 #include "Widgets/SBoxPanel.h"
-#include "Widgets/SOverlay.h"
-#include "Widgets/Images/SImage.h"
-#include "Widgets/Input/SButton.h"
+#include "Widgets/Layout/SBorder.h"
 #include "Widgets/Layout/SBox.h"
-#include "Widgets/Text/STextBlock.h"
 
 namespace
 {
 	using FWeakChar = TWeakObjectPtr<AOss_TermProjectCharacter>;
 
-	const FLinearColor TextColor(0.95f, 0.9f, 0.75f);
-	const FLinearColor DimColor(0.6f, 0.58f, 0.5f);
+	constexpr float LabelHeight = 30.f;
+	constexpr float NumberHeight = 28.f;
+	constexpr float EffectHeight = 22.f;
+	const FLinearColor Dim(0.7f, 0.7f, 0.7f);
 
-	TSharedRef<STextBlock> MakeText(TAttribute<FText> Text, int32 Size, const FLinearColor& Color = TextColor)
+	const FSlateBrush* PanelBrush()
 	{
-		return SNew(STextBlock)
-			.Text(Text)
-			.Font(FCoreStyle::GetDefaultFontStyle("Bold", Size))
-			.ColorAndOpacity(Color)
-			.ShadowOffset(FVector2D(1.f, 1.f));
+		static const FSlateRoundedBoxBrush Brush(FLinearColor(0.f, 0.f, 0.f, 0.82f), 14.f);
+		return &Brush;
 	}
 
-	/** "Vigor   3   Max HP 120   [+]" */
-	TSharedRef<SWidget> MakeStatRow(FWeakChar WeakChar, ELevelStat Stat, const FString& Name)
+	/** number read live from the character */
+	TAttribute<FString> Live(FWeakChar WeakChar, TFunction<FString(AOss_TermProjectCharacter*)> Getter)
 	{
-		auto LevelText = [WeakChar, Stat]()
+		return TAttribute<FString>::CreateLambda([WeakChar, Getter]() { return WeakChar.IsValid() ? Getter(WeakChar.Get()) : FString(); });
+	}
+
+	/** "<label>   <number>" (Level / Soul / Cost) */
+	TSharedRef<SWidget> InfoRow(const TCHAR* Label, TAttribute<FString> Value)
+	{
+		return SNew(SHorizontalBox)
+			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
+			[
+				SNew(SBox).WidthOverride(150.f).HAlign(HAlign_Left)
+				[
+					HandDrawnUI::Image(Label, LabelHeight)
+				]
+			]
+			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
+			[
+				HandDrawnUI::Number(Value, NumberHeight)
+			];
+	}
+
+	/** "VIGOR   3   MAX HP 120   [+]" */
+	TSharedRef<SWidget> MakeStatRow(FWeakChar WeakChar, ELevelStat Stat)
+	{
+		const TCHAR* Name = Stat == ELevelStat::Vigor ? TEXT("Vigor") : Stat == ELevelStat::Endurance ? TEXT("Endurance") : TEXT("Strength");
+		const TCHAR* Effect = Stat == ELevelStat::Vigor ? TEXT("MaxHP") : Stat == ELevelStat::Endurance ? TEXT("MaxStamina") : TEXT("Damage");
+		auto EffectValue = [Stat](AOss_TermProjectCharacter* Char) -> FString
 		{
-			return WeakChar.IsValid() ? FText::AsNumber(WeakChar->GetStatLevel(Stat)) : FText::GetEmpty();
-		};
-		auto EffectText = [WeakChar, Stat]()
-		{
-			const AOss_TermProjectCharacter* Char = WeakChar.Get();
-			if (!Char || !Char->GetStats())
+			if (!Char->GetStats())
 			{
-				return FText::GetEmpty();
+				return FString();
 			}
 			switch (Stat)
 			{
-			case ELevelStat::Vigor:		return FText::FromString(FString::Printf(TEXT("Max HP %d"), FMath::RoundToInt(Char->GetStats()->GetMaxHealth())));
-			case ELevelStat::Endurance:	return FText::FromString(FString::Printf(TEXT("Max Stamina %d"), FMath::RoundToInt(Char->GetStats()->GetMaxStamina())));
-			case ELevelStat::Strength:	return FText::FromString(FString::Printf(TEXT("Damage x%.1f"), Char->GetDamageMultiplier()));
-			default:					return FText::GetEmpty();
+			case ELevelStat::Vigor:		return FString::FromInt(FMath::RoundToInt(Char->GetStats()->GetMaxHealth()));
+			case ELevelStat::Endurance:	return FString::FromInt(FMath::RoundToInt(Char->GetStats()->GetMaxStamina()));
+			case ELevelStat::Strength:	return FString::Printf(TEXT("x%.1f"), Char->GetDamageMultiplier());
+			default:					return FString();
 			}
 		};
 
 		return SNew(SHorizontalBox)
-			+ SHorizontalBox::Slot().FillWidth(1.f).VAlign(VAlign_Center)
+			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
 			[
-				MakeText(FText::FromString(Name), 18)
-			]
-			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(16.f, 0.f)
-			[
-				SNew(SBox).WidthOverride(40.f)
+				SNew(SBox).WidthOverride(180.f).HAlign(HAlign_Left)
 				[
-					MakeText(TAttribute<FText>::CreateLambda(LevelText), 18)
+					HandDrawnUI::Image(Name, LabelHeight)
 				]
 			]
 			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
 			[
-				SNew(SBox).WidthOverride(180.f)
+				SNew(SBox).WidthOverride(70.f).HAlign(HAlign_Left)
 				[
-					MakeText(TAttribute<FText>::CreateLambda(EffectText), 14, DimColor)
+					HandDrawnUI::Number(Live(WeakChar, [Stat](AOss_TermProjectCharacter* C) { return FString::FromInt(C->GetStatLevel(Stat)); }), NumberHeight)
 				]
 			]
 			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
 			[
-				SNew(SButton)
-				.IsEnabled_Lambda([WeakChar]() { return WeakChar.IsValid() && WeakChar->GetSouls() >= WeakChar->GetLevelUpCost(); })
-				.OnClicked_Lambda([WeakChar, Stat]()
-				{
-					if (WeakChar.IsValid())
+				SNew(SBox).WidthOverride(270.f).HAlign(HAlign_Left)
+				[
+					SNew(SHorizontalBox)
+					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
+					[
+						HandDrawnUI::Image(Effect, EffectHeight, FSlateColor(Dim))
+					]
+					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(10.f, 0.f, 0.f, 0.f)
+					[
+						HandDrawnUI::Number(Live(WeakChar, EffectValue), EffectHeight, FSlateColor(Dim))
+					]
+				]
+			]
+			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
+			[
+				HandDrawnUI::Button(TEXT("Plus"), 32.f,
+					TAttribute<bool>::CreateLambda([WeakChar]() { return WeakChar.IsValid() && WeakChar->GetSouls() >= WeakChar->GetLevelUpCost(); }),
+					[WeakChar, Stat]()
 					{
-						WeakChar->LevelUp(Stat);
-					}
-					return FReply::Handled();
-				})
-				.ContentPadding(FMargin(14.f, 2.f))
-				[
-					MakeText(FText::FromString(TEXT("+")), 18, FLinearColor::Black)
-				]
+						if (WeakChar.IsValid())
+						{
+							WeakChar->LevelUp(Stat);
+						}
+					})
 			];
 	}
 }
@@ -92,76 +115,60 @@ namespace
 TSharedRef<SWidget> LevelUpMenuWidget::Create(AOss_TermProjectCharacter* Character)
 {
 	FWeakChar WeakChar(Character);
-	const FSlateBrush* White = FCoreStyle::Get().GetBrush("WhiteBrush");
-
-	// "<Label><number>" read live from the character
-	auto Line = [WeakChar](auto Getter, const FString& Label)
-	{
-		return TAttribute<FText>::CreateLambda([WeakChar, Getter, Label]()
-		{
-			return WeakChar.IsValid() ? FText::FromString(Label + FString::FromInt(Getter(WeakChar.Get()))) : FText::GetEmpty();
-		});
-	};
 
 	return SNew(SBox)
 		.HAlign(HAlign_Center)
 		.VAlign(VAlign_Center)
 		[
-			SNew(SBox)
-			.WidthOverride(520.f)
+			SNew(SBorder)
+			.BorderImage(PanelBrush())
+			.Padding(FMargin(40.f, 30.f))
 			[
-				SNew(SOverlay)
-				+ SOverlay::Slot()
+				SNew(SVerticalBox)
+				+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0.f, 0.f, 0.f, 22.f)
 				[
-					SNew(SImage).Image(White).ColorAndOpacity(FLinearColor(0.f, 0.f, 0.f, 0.8f))
+					HandDrawnUI::Image(TEXT("LevelUp"), 52.f)
 				]
-				+ SOverlay::Slot()
-				.Padding(28.f)
+				+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 4.f)
 				[
-					SNew(SVerticalBox)
-					+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0.f, 0.f, 0.f, 16.f)
+					InfoRow(TEXT("Level"), Live(WeakChar, [](AOss_TermProjectCharacter* C) { return FString::FromInt(C->GetPlayerLevel()); }))
+				]
+				+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 4.f)
+				[
+					InfoRow(TEXT("Soul"), Live(WeakChar, [](AOss_TermProjectCharacter* C) { return FString::FromInt(C->GetSouls()); }))
+				]
+				+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 4.f, 0.f, 22.f)
+				[
+					InfoRow(TEXT("Cost"), Live(WeakChar, [](AOss_TermProjectCharacter* C) { return FString::FromInt(C->GetLevelUpCost()); }))
+				]
+				+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 6.f)
+				[
+					MakeStatRow(WeakChar, ELevelStat::Vigor)
+				]
+				+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 6.f)
+				[
+					MakeStatRow(WeakChar, ELevelStat::Endurance)
+				]
+				+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 6.f)
+				[
+					MakeStatRow(WeakChar, ELevelStat::Strength)
+				]
+				+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0.f, 26.f, 0.f, 0.f)
+				[
+					SNew(SHorizontalBox)
+					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
 					[
-						MakeText(FText::FromString(TEXT("Level Up")), 26)
-					]
-					+ SVerticalBox::Slot().AutoHeight()
-					[
-						MakeText(Line([](AOss_TermProjectCharacter* C) { return C->GetPlayerLevel(); }, TEXT("Level  ")), 16)
-					]
-					+ SVerticalBox::Slot().AutoHeight()
-					[
-						MakeText(Line([](AOss_TermProjectCharacter* C) { return C->GetSouls(); }, TEXT("Souls  ")), 16)
-					]
-					+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 0.f, 0.f, 16.f)
-					[
-						MakeText(Line([](AOss_TermProjectCharacter* C) { return C->GetLevelUpCost(); }, TEXT("Cost  ")), 16)
-					]
-					+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 4.f)
-					[
-						MakeStatRow(WeakChar, ELevelStat::Vigor, TEXT("Vigor"))
-					]
-					+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 4.f)
-					[
-						MakeStatRow(WeakChar, ELevelStat::Endurance, TEXT("Endurance"))
-					]
-					+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 4.f)
-					[
-						MakeStatRow(WeakChar, ELevelStat::Strength, TEXT("Strength"))
-					]
-					+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0.f, 20.f, 0.f, 0.f)
-					[
-						SNew(SButton)
-						.OnClicked_Lambda([WeakChar]()
+						HandDrawnUI::Button(TEXT("Close"), 40.f, true, [WeakChar]()
 						{
 							if (WeakChar.IsValid())
 							{
 								WeakChar->CloseLevelUpMenu();
 							}
-							return FReply::Handled();
 						})
-						.ContentPadding(FMargin(24.f, 4.f))
-						[
-							MakeText(FText::FromString(TEXT("Close  [E]")), 14, FLinearColor::Black)
-						]
+					]
+					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(12.f, 0.f, 0.f, 0.f)
+					[
+						HandDrawnUI::Image(TEXT("KeyE"), 32.f, FSlateColor(Dim))
 					]
 				]
 			]

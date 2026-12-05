@@ -1,4 +1,4 @@
-﻿// Fishman boss: a 2x scaled mannequin brawler (slam, jump shockwave, foot stomps).
+// Fishman boss: a 2x scaled mannequin brawler (slam, jump shockwave, foot stomps).
 
 #include "FishmanBoss.h"
 #include "DeathSmoke.h"
@@ -10,6 +10,7 @@
 #include "BossWeatherComponent.h"
 #include "Oss_TermProjectCharacter.h"
 #include "Oss_TermProject.h"
+#include "HUDBanner.h"
 #include "AIController.h"
 #include "Animation/AnimInstance.h"
 #include "Animation/AnimSequenceBase.h"
@@ -555,10 +556,7 @@ float AFishmanBoss::TakeDamage(float DamageAmount, FDamageEvent const& DamageEve
 	{
 		bPhaseTwo = true;
 		Weather->SetWeatherActive(true);
-		BossAudio->PlayVoice(1.2f);		if (GEngine)
-		{
-			GEngine->AddOnScreenDebugMessage(-1, 3.f, FColor(255, 120, 40), FString::Printf(TEXT("%s is enraged"), *BossName.ToString()), true, FVector2D(2.f, 2.f));
-		}
+		BossAudio->PlayVoice(1.2f);
 	}
 	return Taken;
 }
@@ -609,10 +607,7 @@ void AFishmanBoss::HandleDeath(AActor* DamageCauser)
 	ADeathSmoke::Poof(this);
 	SetActorEnableCollision(false);
 
-	if (GEngine)
-	{
-		GEngine->AddOnScreenDebugMessage(-1, 5.f, FColor(255, 210, 90), TEXT("GREAT ENEMY FELLED"), true, FVector2D(3.f, 3.f));
-	}
+	HUDBanner::ShowBossFelled(this);
 	UE_LOG(LogOss_TermProject, Log, TEXT("'%s' defeated"), *GetNameSafe(this));
 
 	// the body fades away for good (bosses don't come back)

@@ -1,4 +1,4 @@
-﻿// Autumn tree boss: stationary, branch attacks in front, root spikes everywhere else, phase 2 leaf storm.
+// Autumn tree boss: stationary, branch attacks in front, root spikes everywhere else, phase 2 leaf storm.
 
 #include "TreeBoss.h"
 #include "DeathSmoke.h"
@@ -9,6 +9,7 @@
 #include "BossAudioComponent.h"
 #include "Oss_TermProjectCharacter.h"
 #include "Oss_TermProject.h"
+#include "HUDBanner.h"
 #include "AIController.h"
 #include "Animation/AnimInstance.h"
 #include "Animation/AnimMontage.h"
@@ -146,10 +147,7 @@ void ATreeBoss::BeginPlay()
 	else
 	{
 		UE_LOG(LogOss_TermProject, Warning, TEXT("'%s': anim blueprint %s not found - create ABP_Tree (Slot 'DefaultSlot' -> Output Pose)"), *GetNameSafe(this), *AnimClass.ToString());
-		if (GEngine)
-		{
-			GEngine->AddOnScreenDebugMessage(-1, 10.f, FColor::Red, TEXT("TreeBoss: ABP_Tree missing (Content/Characters/Tree)"));
-		}
+		UE_LOG(LogOss_TermProject, Error, TEXT("TreeBoss: ABP_Tree missing (Content/Characters/Tree)"));
 	}
 
 	for (TSoftObjectPtr<UAnimSequenceBase>* Anim : { &IdleAnim, &SlamRightAnim, &SlamLeftAnim, &SweepAnim, &SummonAnim, &RoarAnim, &DeathAnim })
@@ -382,10 +380,6 @@ void ATreeBoss::StartAction(ETreeAction Action)
 	{
 		BossAudio->PlayVoice(1.3f);
 		Timers.SetTimer(StormStartTimer, FTimerDelegate::CreateWeakLambda(this, [this]() { SetStorm(true); }), Length * 0.35f, false);
-		if (GEngine)
-		{
-			GEngine->AddOnScreenDebugMessage(-1, 3.f, FColor(255, 120, 40), FString::Printf(TEXT("%s calls the autumn storm"), *BossName.ToString()), true, FVector2D(2.f, 2.f));
-		}
 	}
 	else if (Action == ETreeAction::Summon)
 	{
@@ -718,10 +712,7 @@ void ATreeBoss::HandleDeath(AActor* DamageCauser)
 	ADeathSmoke::Poof(this);
 	SetActorEnableCollision(false);
 
-	if (GEngine)
-	{
-		GEngine->AddOnScreenDebugMessage(-1, 5.f, FColor(255, 210, 90), TEXT("GREAT ENEMY FELLED"), true, FVector2D(3.f, 3.f));
-	}
+	HUDBanner::ShowBossFelled(this);
 	UE_LOG(LogOss_TermProject, Log, TEXT("'%s' defeated"), *GetNameSafe(this));
 }
 

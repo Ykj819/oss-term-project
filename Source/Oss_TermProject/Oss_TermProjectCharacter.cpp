@@ -39,6 +39,13 @@
 #include "Engine/Engine.h"
 #include "GameFramework/DamageType.h"
 #include "PlayerStatsOverlay.h"
+#include "HUDBanner.h"
+#include "HandDrawnUI.h"
+#include "EnemyHealthBars.h"
+#include "Brushes/SlateRoundedBoxBrush.h"
+#include "Widgets/Layout/SBorder.h"
+#include "PauseMenuWidget.h"
+#include "GameOptions.h"
 #include "Engine/GameViewportClient.h"
 #include "Components/CapsuleComponent.h"
 #include "Engine/World.h"
@@ -289,6 +296,9 @@ void AOss_TermProjectCharacter::BeginPlay()
 	BaseMaxHealth = Stats->GetMaxHealth();
 	BaseMaxStamina = Stats->GetMaxStamina();
 
+	// player options (UI scale, volume)
+	GameOptions::ApplyAll(GetWorld());
+
 	// continue from the last bonfire save (stats, position)
 	LoadFromSave();
 
@@ -305,6 +315,12 @@ void AOss_TermProjectCharacter::BeginPlay()
 	if (UMaterialInstanceDynamic* MID = PotionMesh->CreateDynamicMaterialInstance(0))
 	{
 		MID->SetVectorParameterValue(TEXT("Color"), PotionColor);
+	}
+
+	// the sword is in the hand from the start (no swap key)
+	if (!bStickEquipped)
+	{
+		DoToggleStick();
 	}
 
 	// lock-on marker color
@@ -451,10 +467,6 @@ void AOss_TermProjectCharacter::SetupPlayerInputComponent(UInputComponent* Playe
 		{
 			AttackAction = MakeRuntimeAction(TEXT("IA_Attack_Runtime"), EKeys::LeftMouseButton);
 		}
-		if (!EquipStickAction)
-		{
-			EquipStickAction = MakeRuntimeAction(TEXT("IA_EquipStick_Runtime"), EKeys::One);
-		}
 		if (!BlockAction)
 		{
 			BlockAction = MakeRuntimeAction(TEXT("IA_Block_Runtime"), EKeys::RightMouseButton);
@@ -471,9 +483,9 @@ void AOss_TermProjectCharacter::SetupPlayerInputComponent(UInputComponent* Playe
 		{
 			PotionAction = MakeRuntimeAction(TEXT("IA_Potion_Runtime"), EKeys::R);
 		}
-		// test cheat (mapped before the context is registered below)
-		UInputAction* DebugSoulsAction = MakeRuntimeAction(TEXT("IA_DebugSouls_Runtime"), EKeys::Zero);
-		UInputAction* DebugLevelsAction = MakeRuntimeAction(TEXT("IA_DebugLevels_Runtime"), EKeys::Nine);
+		// pause menu: Esc (packaged / standalone) and P (Esc stops PIE in the editor)
+		PauseAction = MakeRuntimeAction(TEXT("IA_Pause_Runtime"), EKeys::Escape);
+		RuntimeInputMappingContext->MapKey(PauseAction, EKeys::P);
 
 		if (RuntimeInputMappingContext)
 		{
@@ -495,14 +507,34 @@ void AOss_TermProjectCharacter::SetupPlayerInputComponent(UInputComponent* Playe
 				if (LocalPlayer && LocalPlayer->ViewportClient)
 				{
 					TWeakObjectPtr<AOss_TermProjectCharacter> WeakThis(this);
-					StatsOverlay = PlayerStatsOverlay::Create(Stats, TAttribute<FText>::CreateLambda([WeakThis]()
+					StatsOverlay = PlayerStatsOverlay::Create(Stats, TAttribute<int32>::CreateLambda([WeakThis]()
 					{
-						return WeakThis.IsValid() ? FText::FromString(FString::Printf(TEXT("Potion x%d  [R]"), WeakThis->GetPotionCharges())) : FText::GetEmpty();
-					}), TAttribute<FText>::CreateLambda([WeakThis]()
+						return WeakThis.IsValid() ? WeakThis->GetPotionCharges() : 0;
+					}), PotionColor, TAttribute<FText>::CreateLambda([WeakThis]()
 					{
 						return WeakThis.IsValid() ? FText::FromString(FString::Printf(TEXT("Souls  %d"), WeakThis->GetSouls())) : FText::GetEmpty();
+					}), TAttribute<FText>::CreateLambda([WeakThis]()
+					{
+						return WeakThis.IsValid() && WeakThis->Interaction ? WeakThis->Interaction->GetFocusedPrompt() : FText::GetEmpty();
+					}), FText::FromString(TEXT("E")), TAttribute<bool>::CreateLambda([WeakThis]()
+					{
+						// a leech on us: mash E (the HUD shows "!! E !!")
+						if (!WeakThis.IsValid() || !WeakThis->GetWorld())
+						{
+							return false;
+						}
+						for (TActorIterator<AEnemyLeech> It(WeakThis->GetWorld()); It; ++It)
+						{
+							if (It->IsAttachedToPlayer(WeakThis.Get()))
+							{
+								return true;
+							}
+						}
+						return false;
 					}));
 					LocalPlayer->ViewportClient->AddViewportWidgetContent(StatsOverlay.ToSharedRef(), 10);
+					// hand-drawn bars over damaged enemies (under the HUD)
+					LocalPlayer->ViewportClient->AddViewportWidgetContent(EnemyHealthBars::Create(GetWorld()), 5);
 				}
 			}
 		}
@@ -513,9 +545,6 @@ void AOss_TermProjectCharacter::SetupPlayerInputComponent(UInputComponent* Playe
 
 		// Attacking
 		EnhancedInputComponent->BindAction(AttackAction, ETriggerEvent::Started, this, &AOss_TermProjectCharacter::AttackPressed);
-
-		// Equip / unequip the stick
-		EnhancedInputComponent->BindAction(EquipStickAction, ETriggerEvent::Started, this, &AOss_TermProjectCharacter::DoToggleStick);
 
 		// Blocking (held)
 		EnhancedInputComponent->BindAction(BlockAction, ETriggerEvent::Started, this, &AOss_TermProjectCharacter::DoBlockStart);
@@ -531,28 +560,8 @@ void AOss_TermProjectCharacter::SetupPlayerInputComponent(UInputComponent* Playe
 		// Drinking a potion
 		EnhancedInputComponent->BindAction(PotionAction, ETriggerEvent::Started, this, &AOss_TermProjectCharacter::DoDrinkPotion);
 
-		// Test cheat: 0 = +10000 souls
-		EnhancedInputComponent->BindActionValueLambda(DebugSoulsAction, ETriggerEvent::Started, [this](const FInputActionValue&)
-		{
-			AddSouls(10000);
-			ShowCombatText(TEXT("+10000 souls (debug)"), FColor(255, 210, 90));
-		});
-
-		// Test cheat: 9 = Vigor 20 / Endurance 20 / Strength 100, bars refilled
-		EnhancedInputComponent->BindActionValueLambda(DebugLevelsAction, ETriggerEvent::Started, [this](const FInputActionValue&)
-		{
-			if (Stats->IsDead())
-			{
-				return;
-			}
-			VigorLevel = 20;
-			EnduranceLevel = 20;
-			StrengthLevel = 100;
-			Stats->SetMaxHealth(BaseMaxHealth + (VigorLevel - 1) * HealthPerVigor);
-			Stats->SetMaxStamina(BaseMaxStamina + (EnduranceLevel - 1) * StaminaPerEndurance);
-			Stats->RestoreAll();
-			ShowCombatText(TEXT("Vigor 20 / Endurance 20 / Strength 100 (debug)"), FColor(255, 210, 90));
-		});
+		// Pause menu
+		EnhancedInputComponent->BindActionValueLambda(PauseAction, ETriggerEvent::Started, [this](const FInputActionValue&) { TogglePauseMenu(); });
 	}
 	else
 	{
@@ -625,6 +634,11 @@ void AOss_TermProjectCharacter::DoLook(float Yaw, float Pitch)
 	{
 		return;
 	}
+
+	// SETTING -> MOUSE SENSITIVITY
+	const float Sensitivity = GameOptions::Get().MouseSensitivity;
+	Yaw *= Sensitivity;
+	Pitch *= Sensitivity;
 
 	// the camera follows the target while locked on; a quick sideways flick switches to the next target on that side
 	if (LockOnTarget)
@@ -1357,10 +1371,10 @@ void AOss_TermProjectCharacter::PlayFootstep(FName FootBone, float VolumeScale, 
 	// shared 3D falloff: gives the step a reverb send (cave reverb)
 	UGameplayStatics::PlaySoundAtLocation(this, Sound, Hit.ImpactPoint, Volume, Pitch, 0.f, UCombatAudioSubsystem::GetAttenuation(this));
 
-	if (CVarFootstepDebug.GetValueOnGameThread() && GEngine)
+	if (CVarFootstepDebug.GetValueOnGameThread())
 	{
-		GEngine->AddOnScreenDebugMessage(-1, 1.5f, FColor::Cyan, FString::Printf(TEXT("Step %s: %s (%s) on %s"),
-			*FootBone.ToString(), *GetNameSafe(PhysMat), *GetNameSafe(Sound), *GetNameSafe(Hit.GetActor())));
+		UE_LOG(LogOss_TermProject, Display, TEXT("Step %s: %s (%s) on %s"),
+			*FootBone.ToString(), *GetNameSafe(PhysMat), *GetNameSafe(Sound), *GetNameSafe(Hit.GetActor()));
 	}
 }
 
@@ -1458,7 +1472,7 @@ void AOss_TermProjectCharacter::DoDrinkPotion()
 
 void AOss_TermProjectCharacter::ApplyPotionHeal()
 {
-	Stats->Heal(PotionHealAmount);
+	Stats->Heal(Stats->GetMaxHealth() * PotionHealPercent);
 	AHitEffect::SpawnHeal(this, this);
 }
 
@@ -1752,10 +1766,6 @@ void AOss_TermProjectCharacter::EndStagger()
 
 void AOss_TermProjectCharacter::ShowCombatText(const FString& Text, const FColor& Color) const
 {
-	if (bShowCombatDebugText && GEngine)
-	{
-		GEngine->AddOnScreenDebugMessage(-1, 1.2f, Color, Text, true, FVector2D(2.f, 2.f));
-	}
 	UE_LOG(LogOss_TermProject, Log, TEXT("'%s' %s"), *GetNameSafe(this), *Text);
 }
 
@@ -1791,10 +1801,7 @@ void AOss_TermProjectCharacter::HandleDeath(AActor* DamageCauser)
 	// gone in a puff of white smoke (shown again in Respawn)
 	ADeathSmoke::Poof(this);
 
-	if (GEngine)
-	{
-		GEngine->AddOnScreenDebugMessage(-1, RespawnDelay, FColor::Red, TEXT("YOU DIED"), true, FVector2D(4.f, 4.f));
-	}
+	HUDBanner::ShowDeath(this, RespawnDelay);
 
 	// souls stay where we fell; souls still lying there from the previous death are lost
 	if (DroppedSouls)
@@ -2076,10 +2083,6 @@ void AOss_TermProjectCharacter::SaveAtBonfire(ABonfire* Bonfire)
 	Save->WeaponMesh = FSoftObjectPath(Weapon);
 
 	const bool bSaved = UGameplayStatics::SaveGameToSlot(Save, USoulsSaveGame::SlotName, USoulsSaveGame::UserIndex);
-	if (GEngine)
-	{
-		GEngine->AddOnScreenDebugMessage(-1, 2.f, bSaved ? FColor(255, 200, 120) : FColor::Red, bSaved ? TEXT("Game saved") : TEXT("Save failed"));
-	}
 	UE_LOG(LogOss_TermProject, Log, TEXT("Save at '%s': %s"), *GetNameSafe(Bonfire), bSaved ? TEXT("ok") : TEXT("FAILED"));
 }
 
@@ -2244,13 +2247,79 @@ void AOss_TermProjectCharacter::QuitFromTitle()
 	UKismetSystemLibrary::QuitGame(this, Cast<APlayerController>(GetController()), EQuitPreference::Quit, false);
 }
 
+void AOss_TermProjectCharacter::TogglePauseMenu()
+{
+	if (PauseMenu.IsValid())
+	{
+		ClosePauseMenu();
+		return;
+	}
+	// not over the title / other menus / while dead or travelling
+	if (TitleScreen.IsValid() || LevelUpMenu.IsValid() || TravelMenu.IsValid() || bIsResting || bTravelling || Stats->IsDead())
+	{
+		return;
+	}
+	APlayerController* PC = Cast<APlayerController>(GetController());
+	ULocalPlayer* LocalPlayer = PC ? PC->GetLocalPlayer() : nullptr;
+	if (!LocalPlayer || !LocalPlayer->ViewportClient)
+	{
+		return;
+	}
+
+	// drop held inputs so nothing keeps going after the menu closes
+	bBlockHeld = false;
+	StopBlocking();
+	bIsSprinting = false;
+
+	TWeakObjectPtr<AOss_TermProjectCharacter> WeakThis(this);
+	TSharedRef<SPauseMenu> Menu = SNew(SPauseMenu)
+		.World(GetWorld())
+		.OnContinue_Lambda([WeakThis]() { if (WeakThis.IsValid()) { WeakThis->ClosePauseMenu(); } })
+		.OnToTitle_Lambda([WeakThis]() { if (WeakThis.IsValid()) { WeakThis->ReturnToTitle(); } })
+		.OnQuit_Lambda([WeakThis]() { if (WeakThis.IsValid()) { WeakThis->QuitFromTitle(); } });
+	PauseMenu = Menu;
+	LocalPlayer->ViewportClient->AddViewportWidgetContent(Menu, 90);
+	UCombatAudioSubsystem::Play2D(this, ECombatSound::MenuOpen);
+
+	UGameplayStatics::SetGamePaused(this, true);
+	PC->SetShowMouseCursor(true);
+	FInputModeUIOnly InputMode;
+	InputMode.SetWidgetToFocus(Menu);
+	InputMode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
+	PC->SetInputMode(InputMode);
+}
+
+void AOss_TermProjectCharacter::ClosePauseMenu()
+{
+	if (!PauseMenu.IsValid())
+	{
+		return;
+	}
+	if (UGameViewportClient* Viewport = GetWorld() ? GetWorld()->GetGameViewport() : nullptr)
+	{
+		Viewport->RemoveViewportWidgetContent(PauseMenu.ToSharedRef());
+	}
+	PauseMenu.Reset();
+	UCombatAudioSubsystem::Play2D(this, ECombatSound::MenuClose);
+	UGameplayStatics::SetGamePaused(this, false);
+	if (APlayerController* PC = Cast<APlayerController>(GetController()))
+	{
+		PC->SetShowMouseCursor(false);
+		PC->SetInputMode(FInputModeGameOnly());
+	}
+}
+
+void AOss_TermProjectCharacter::ReturnToTitle()
+{
+	ClosePauseMenu();
+	GSkipTitleOnce = false;
+	UGameplayStatics::OpenLevel(this, FName(*UGameplayStatics::GetCurrentLevelName(this, true)));
+}
+
 void AOss_TermProjectCharacter::DeleteSave()
 {
 	const bool bDeleted = UGameplayStatics::DeleteGameInSlot(USoulsSaveGame::SlotName, USoulsSaveGame::UserIndex);
-	if (GEngine)
-	{
-		GEngine->AddOnScreenDebugMessage(-1, 3.f, FColor::Yellow, bDeleted ? TEXT("Save deleted (restart for a new game)") : TEXT("No save to delete"));
-	}
+	UE_LOG(LogOss_TermProject, Display, TEXT("%s"), bDeleted ? TEXT("Save deleted (restart for a new game)") : TEXT("No save to delete"));
 }
 
 void AOss_TermProjectCharacter::RegisterMainBonfire(ABonfire* Bonfire)
@@ -2283,52 +2352,42 @@ void AOss_TermProjectCharacter::ShowTravelMenu()
 	}
 
 	TWeakObjectPtr<AOss_TermProjectCharacter> WeakThis(this);
-	auto MakeText = [](const FString& Text, int32 Size, const FLinearColor& Color)
-	{
-		return SNew(STextBlock)
-			.Text(FText::FromString(Text))
-			.Font(FCoreStyle::GetDefaultFontStyle("Bold", Size))
-			.ColorAndOpacity(Color)
-			.ShadowOffset(FVector2D(1.f, 1.f));
-	};
-
+	static const FSlateRoundedBoxBrush Panel(FLinearColor(0.f, 0.f, 0.f, 0.75f), 12.f);
 	TravelMenu = SNew(SBox)
 		.HAlign(HAlign_Center)
 		.VAlign(VAlign_Bottom)
 		.Padding(FMargin(0.f, 0.f, 0.f, 140.f))
 		[
-			SNew(SOverlay)
-			+ SOverlay::Slot()
-			[
-				SNew(SImage).Image(FCoreStyle::Get().GetBrush("WhiteBrush")).ColorAndOpacity(FLinearColor(0.f, 0.f, 0.f, 0.7f))
-			]
-			+ SOverlay::Slot()
-			.Padding(FMargin(24.f, 14.f))
+			SNew(SBorder)
+			.BorderImage(&Panel)
+			.Padding(FMargin(30.f, 16.f))
 			[
 				SNew(SVerticalBox)
-				+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0.f, 0.f, 0.f, 10.f)
+				+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0.f, 0.f, 0.f, 12.f)
 				[
-					MakeText(TEXT("Bonfire"), 20, FLinearColor(0.95f, 0.9f, 0.75f))
+					HandDrawnUI::Image(TEXT("Bonfire"), 40.f)
 				]
 				+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)
 				[
-					SNew(SButton)
-					.OnClicked_Lambda([WeakThis]()
+					HandDrawnUI::Button(TEXT("Travel"), 42.f, true, [WeakThis]()
 					{
 						if (WeakThis.IsValid())
 						{
 							WeakThis->TravelToMainBonfire();
 						}
-						return FReply::Handled();
 					})
-					.ContentPadding(FMargin(24.f, 6.f))
-					[
-						MakeText(TEXT("Travel to Bonfire_Main"), 16, FLinearColor::Black)
-					]
 				]
-				+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0.f, 10.f, 0.f, 0.f)
+				+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0.f, 14.f, 0.f, 0.f)
 				[
-					MakeText(TEXT("Stand up  [E]"), 13, FLinearColor(0.6f, 0.58f, 0.5f))
+					SNew(SHorizontalBox)
+					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
+					[
+						HandDrawnUI::Image(TEXT("StandUp"), 24.f, FSlateColor(FLinearColor(0.7f, 0.7f, 0.7f)))
+					]
+					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(10.f, 0.f, 0.f, 0.f)
+					[
+						HandDrawnUI::Image(TEXT("KeyE"), 26.f, FSlateColor(FLinearColor(0.7f, 0.7f, 0.7f)))
+					]
 				]
 			]
 		];

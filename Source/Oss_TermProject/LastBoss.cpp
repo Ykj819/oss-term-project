@@ -9,6 +9,8 @@
 #include "BossProgressSubsystem.h"
 #include "Oss_TermProjectCharacter.h"
 #include "Oss_TermProject.h"
+#include "HUDBanner.h"
+#include "RealWorldPortal.h"
 #include "AIController.h"
 #include "Animation/AnimInstance.h"
 #include "Animation/AnimSequenceBase.h"
@@ -227,6 +229,18 @@ void ALastBoss::Tick(float DeltaSeconds)
 		}
 		break;
 
+	case ELastBossState::Leap:
+		// keeps looking at the player while flying back; lands -> short pause, then casts from afar
+		FaceTowards(Player->GetActorLocation(), DeltaSeconds, TurnRate * 1.5f);
+		if ((Now > LeapStartTime + 0.25f && !GetCharacterMovement()->IsFalling()) || Now > LeapStartTime + LeapTime + 2.f)
+		{
+			const FVector Feet = GetActorLocation() - FVector(0.f, 0.f, GetCapsuleComponent()->GetScaledCapsuleHalfHeight());
+			AHitEffect::SpawnPaintBurst(this, Feet, FVector::UpVector, 1.4f);
+			UCombatAudioSubsystem::Play(this, ECombatSound::HeavyStep, Feet, 0.9f, 0.9f);
+			EnterRecover(-0.4f);
+		}
+		break;
+
 	case ELastBossState::Cast:
 		// aims the gesture at the player until the hand opens
 		if (Now < CastSummonTime)
@@ -302,6 +316,13 @@ void ALastBoss::Decide()
 
 	float Distance, Yaw;
 	GetPlayerOffset(Player, Distance, Yaw);
+
+	// too close: sometimes leap far back first
+	const float Now = GetWorld()->GetTimeSeconds();
+	if (Distance < LeapTriggerRange && Now >= NextLeapTime && FMath::FRand() < LeapChance && TryLeap(Player))
+	{
+		return;
+	}
 
 	if (FMath::Abs(Yaw) > 50.f)
 	{
@@ -524,6 +545,68 @@ void ALastBoss::EnterRecover(float Extra)
 	StateEndTime = GetWorld()->GetTimeSeconds() + (FMath::FRandRange(RecoverTime.X, FMath::Max(RecoverTime.X, RecoverTime.Y)) + Extra) * Scale;
 }
 
+bool ALastBoss::TryLeap(const APawn* Player)
+{
+	UWorld* World = GetWorld();
+	const float HalfHeight = GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+	const float Radius = GetCapsuleComponent()->GetScaledCapsuleRadius();
+	const FVector From = GetActorLocation();
+	const float FloorZ = From.Z - HalfHeight;
+
+	FVector Away = From - Player->GetActorLocation();
+	Away.Z = 0.f;
+	Away = Away.IsNearlyZero() ? -GetActorForwardVector() : Away.GetSafeNormal();
+
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(LastBossLeap), false, this);
+	Params.AddIgnoredActor(Player);
+
+	// straight back first, then turned more and more to the sides
+	for (const float Angle : { 0.f, 30.f, -30.f, 60.f, -60.f, 90.f, -90.f })
+	{
+		const FVector Dir = Away.RotateAngleAxis(Angle, FVector::UpVector);
+		for (const float Scale : { 1.f, 0.7f })
+		{
+			const FVector Target = From + Dir * LeapDistance * Scale;
+			// ground at the landing spot, about as high as here
+			FHitResult Ground;
+			if (!World->LineTraceSingleByChannel(Ground, Target + FVector(0.f, 0.f, 400.f), Target - FVector(0.f, 0.f, 800.f), ECC_WorldStatic, Params)
+				|| FMath::Abs(Ground.ImpactPoint.Z - FloorZ) > 250.f || Ground.ImpactNormal.Z < 0.7f)
+			{
+				continue;
+			}
+			const FVector Land = Ground.ImpactPoint + FVector(0.f, 0.f, HalfHeight + 2.f);
+			// nothing in the way (sweep a bit above the ground; the arc goes higher)
+			if (World->SweepTestByChannel(From + FVector(0.f, 0.f, 60.f), Land + FVector(0.f, 0.f, 60.f), FQuat::Identity, ECC_Pawn,
+				FCollisionShape::MakeCapsule(Radius, HalfHeight), Params))
+			{
+				continue;
+			}
+
+			// ballistic launch that lands on Land after LeapTime
+			const float G = FMath::Abs(GetCharacterMovement()->GetGravityZ());
+			const float T = LeapTime * Scale * 0.85f + LeapTime * 0.15f;
+			const FVector Delta = Land - From;
+			const FVector Velocity(Delta.X / T, Delta.Y / T, (Delta.Z + 0.5f * G * T * T) / T);
+
+			GetCharacterMovement()->StopMovementImmediately();
+			SetLocomotionRate(true);
+			State = ELastBossState::Leap;
+			CurrentAttack = ELastBossAttack::None;
+			LeapStartTime = World->GetTimeSeconds();
+			NextLeapTime = LeapStartTime + LeapCooldown;
+			LaunchCharacter(Velocity, true, true);
+
+			const FVector Feet = From - FVector(0.f, 0.f, HalfHeight);
+			AHitEffect::SpawnPaintBurst(this, Feet, FVector::UpVector, 1.2f);
+			UCombatAudioSubsystem::Play(this, ECombatSound::HeavyStep, Feet, 0.8f, 1.1f);
+			return true;
+		}
+	}
+	// no room: try again a little later
+	NextLeapTime = World->GetTimeSeconds() + 1.5f;
+	return false;
+}
+
 void ALastBoss::StopGather()
 {
 	if (GatherFX.IsValid())
@@ -567,10 +650,6 @@ float ALastBoss::TakeDamage(float DamageAmount, FDamageEvent const& DamageEvent,
 	if (!bPhaseTwo && !Stats->IsDead() && Stats->GetHealth() <= Stats->GetMaxHealth() * PhaseTwoHealth)
 	{
 		bPhaseTwo = true;
-		if (GEngine)
-		{
-			GEngine->AddOnScreenDebugMessage(-1, 3.f, FColor(255, 120, 200), FString::Printf(TEXT("%s's arsenal grows"), *BossName.ToString()), true, FVector2D(2.f, 2.f));
-		}
 	}
 	return Taken;
 }
@@ -617,10 +696,21 @@ void ALastBoss::HandleDeath(AActor* DamageCauser)
 	SetActorHiddenInGame(true);
 	SetActorEnableCollision(false);
 
-	if (GEngine)
+	HUDBanner::ShowImage(this, TEXT("PainterSlayed"), 90.f, NSLOCTEXT("LastBoss", "Slayed", "PAINTER IS SLAYED"), FLinearColor(1.f, 0.78f, 0.32f), 5.f);
+
+	// the way back appears where she fell (ending, RealWorldPortal)
+	const FVector PortalAt = GetActorLocation();
+	TWeakObjectPtr<UWorld> WeakWorld(GetWorld());
+	FTimerHandle PortalTimer;
+	Timers.SetTimer(PortalTimer, FTimerDelegate::CreateLambda([WeakWorld, PortalAt]()
 	{
-		GEngine->AddOnScreenDebugMessage(-1, 5.f, FColor(255, 210, 90), TEXT("GREAT ENEMY FELLED"), true, FVector2D(3.f, 3.f));
-	}
+		if (UWorld* World = WeakWorld.Get())
+		{
+			FActorSpawnParameters Params;
+			Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+			World->SpawnActor<ARealWorldPortal>(ARealWorldPortal::StaticClass(), PortalAt, FRotator::ZeroRotator, Params);
+		}
+	}), PortalDelay, false);
 	UE_LOG(LogOss_TermProject, Log, TEXT("'%s' defeated"), *GetNameSafe(this));
 }
 

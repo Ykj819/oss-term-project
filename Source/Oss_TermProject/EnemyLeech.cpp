@@ -488,30 +488,11 @@ void AEnemyLeech::Detach(bool bThrown)
 	bShakenOff = bThrown;
 	RecoverDuration = MissRecoverTime;
 	SetPhase(ELeechPhase::Recovering);
-
-	if (GEngine && bShowShakeOffHint)
-	{
-		GEngine->RemoveOnScreenDebugMessage(static_cast<uint64>(GetUniqueID()) + 0x1EEC0000ull);
-		if (bThrown)
-		{
-			GEngine->AddOnScreenDebugMessage(-1, 1.2f, FColor(120, 255, 120), TEXT("Pulled the leech off!"), true, FVector2D(2.f, 2.f));
-		}
-		else if (!bWasAttached)
-		{
-			GEngine->AddOnScreenDebugMessage(-1, 1.2f, FColor::Cyan, TEXT("Dodged the leech"), true, FVector2D(2.f, 2.f));
-		}
-	}
 }
 
 void AEnemyLeech::ShowHint() const
 {
-	if (!GEngine || !bShowShakeOffHint)
-	{
-		return;
-	}
-	// one line per leech, refreshed every frame while attached
-	GEngine->AddOnScreenDebugMessage(static_cast<uint64>(GetUniqueID()) + 0x1EEC0000ull, 0.2f, FColor(255, 70, 70),
-		FString::Printf(TEXT("A leech is draining you!  Press E to pull it off  (%d/%d)"), ShakeCount, ShakeOffPresses), true, FVector2D(1.8f, 1.8f));
+	// on-screen debug hint removed (no debug text in the game); kept as a hook for a real HUD hint later
 }
 
 void AEnemyLeech::UpdateBody(float DeltaSeconds, float Now)

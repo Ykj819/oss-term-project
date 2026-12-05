@@ -44,6 +44,10 @@ public:
 
 	AEnemyCharacter();
 
+	/** For the screen-space hand-drawn bar (EnemyHealthBars): false while no bar should show (full health, dead,
+	 *  hidden); else the bar's world centre, world width (cm) and health fraction */
+	bool GetHealthBarInfo(FVector& OutCenter, float& OutWidth, float& OutFraction) const;
+
 	virtual void Tick(float DeltaSeconds) override;
 
 	virtual float TakeDamage(float DamageAmount, struct FDamageEvent const& DamageEvent, class AController* EventInstigator, AActor* DamageCauser) override;

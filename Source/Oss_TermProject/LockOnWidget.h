@@ -39,11 +39,11 @@ protected:
 	TObjectPtr<UTexture2D> MarkerTexture;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Lock On")
-	FLinearColor MarkerColor = FLinearColor(1.f, 0.3f, 0.7f, 1.f);	// pink
+	FLinearColor MarkerColor = FLinearColor::White;	// the hand-drawn ring is already pink
 
-	/** On-screen size (pixels at 1080p) */
+	/** On-screen size (pixels at 1080p; the hand-drawn ring is 333 x 298) */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Lock On")
-	FVector2D MarkerSize = FVector2D(40.f, 40.f);
+	FVector2D MarkerSize = FVector2D(48.f, 43.f);
 
 	/** Scale at the start of the lock pulse, shrinking back to 1 */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Lock On", meta = (ClampMin = 1))

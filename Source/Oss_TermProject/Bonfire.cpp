@@ -159,10 +159,6 @@ void ABonfire::Interact_Implementation(AActor* Interactor)
 	SetFireIntensity(RestFlashIntensity);
 	GetWorldTimerManager().SetTimer(FlashTimer, this, &ABonfire::UpdateFlash, 1.f / 60.f, true);
 
-	if (GEngine)
-	{
-		GEngine->AddOnScreenDebugMessage(-1, 2.f, Color.ToFColor(true), TEXT("Rested at bonfire"));
-	}
 	UE_LOG(LogOss_TermProject, Log, TEXT("'%s' rested at '%s'"), *GetNameSafe(Player), *GetNameSafe(this));
 
 	OnRested(Interactor);

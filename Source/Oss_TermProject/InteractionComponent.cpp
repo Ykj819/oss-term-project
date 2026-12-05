@@ -17,14 +17,8 @@ void UInteractionComponent::TickComponent(float DeltaTime, ELevelTick TickType, 
 {
 	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
 
+	// the prompt itself is drawn by the player HUD (PlayerStatsOverlay)
 	SetFocusedTarget(bInteractionEnabled ? FindBestTarget() : nullptr);
-
-	if (bShowDebugPrompt && FocusedTarget && GEngine)
-	{
-		const uint64 MessageKey = reinterpret_cast<uint64>(this);
-		GEngine->AddOnScreenDebugMessage(MessageKey, 0.1f, FColor::White,
-			FString::Printf(TEXT("[%s] %s"), *DebugPromptKey, *GetFocusedPrompt().ToString()), true, FVector2D(1.5f, 1.5f));
-	}
 }
 
 void UInteractionComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)

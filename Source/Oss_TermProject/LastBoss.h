@@ -38,6 +38,7 @@ enum class ELastBossState : uint8
 	Recover,	// pause between casts, turns toward the player
 	Approach,	// walking at the player (too far to cast)
 	Cast,		// summon gesture
+	Leap,		// jumping far back in an arc, away from a player who got too close
 	Dead
 };
 
@@ -94,6 +95,10 @@ protected:
 	UPROPERTY(EditAnywhere, Category="Boss", meta = (ClampMin = 0))
 	int32 SoulReward = 500;
 
+	/** Seconds after her death until the "BACK TO REAL WORLD" ending portal appears where she fell */
+	UPROPERTY(EditAnywhere, Category="Boss", meta = (ClampMin = 0))
+	float PortalDelay = 5.f;
+
 	UPROPERTY(EditAnywhere, Category="Boss|Animations")
 	TSoftObjectPtr<UAnimSequenceBase> SummonAnim;
 
@@ -120,6 +125,14 @@ protected:
 
 	/** Pause after a cast (min, max); phase 2 uses PhaseTwoRecoverScale of it */
 	UPROPERTY(EditAnywhere, Category="Boss|AI") FVector2D RecoverTime = FVector2D(1.0f, 1.8f);
+
+	/** Back leap: when the player is within LeapTriggerRange, each decision leaps away with LeapChance (cooldown LeapCooldown),
+	 *  LeapDistance far over LeapTime seconds (an arc under gravity; a direction with ground and no wall is searched) */
+	UPROPERTY(EditAnywhere, Category="Boss|AI", meta = (Units = "cm")) float LeapTriggerRange = 500.f;
+	UPROPERTY(EditAnywhere, Category="Boss|AI", meta = (ClampMin = 0, ClampMax = 1)) float LeapChance = 0.35f;
+	UPROPERTY(EditAnywhere, Category="Boss|AI", meta = (Units = "s")) float LeapCooldown = 6.f;
+	UPROPERTY(EditAnywhere, Category="Boss|AI", meta = (Units = "cm")) float LeapDistance = 1100.f;
+	UPROPERTY(EditAnywhere, Category="Boss|AI", meta = (Units = "s", ClampMin = 0.3)) float LeapTime = 1.2f;
 
 	// ---- Phase 2 ----
 
@@ -177,6 +190,8 @@ protected:
 	TWeakObjectPtr<class AHitEffect> GatherFX;
 	/** phase 2: next puff of floating paint motes */
 	float NextAuraTime = 0.f;
+	float NextLeapTime = 0.f;
+	float LeapStartTime = 0.f;
 	void StopGather();
 
 	TSharedPtr<SWidget> HealthBar;
@@ -196,6 +211,8 @@ protected:
 	void SummonWeapons();
 	void EndCast();
 	void EnterRecover(float Extra = 0.f);
+	/** Leaps away from Player if a landing spot is found; false = nothing done */
+	bool TryLeap(const APawn* Player);
 
 	ASummonedWeapon* SpawnWeapon(APawn* Player, const struct FSummonSpec& Spec);
 	void ClearWeapons();

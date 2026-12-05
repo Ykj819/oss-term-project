@@ -540,9 +540,22 @@ void AEnemyCharacter::ResetAllEnemies(const UObject* WorldContext)
 	}
 }
 
+bool AEnemyCharacter::GetHealthBarInfo(FVector& OutCenter, float& OutWidth, float& OutFraction) const
+{
+	if (State == EEnemyState::Dead || IsHidden() || !Stats || Stats->GetMaxHealth() <= 0.f || Stats->GetHealth() >= Stats->GetMaxHealth())
+	{
+		return false;
+	}
+	OutCenter = GetActorLocation() + FVector(0.f, 0.f, HealthBarHeight);
+	OutWidth = HealthBarSize.X;
+	OutFraction = FMath::Clamp(Stats->GetHealth() / Stats->GetMaxHealth(), 0.f, 1.f);
+	return true;
+}
+
 void AEnemyCharacter::UpdateHealthBar()
 {
-	const bool bShow = State != EEnemyState::Dead && Stats->GetHealth() < Stats->GetMaxHealth();
+	// the bar is drawn on the screen by EnemyHealthBars (hand-drawn paint); the old 3D cube bar stays hidden
+	const bool bShow = false;
 	HealthBarBack->SetHiddenInGame(!bShow);
 	HealthBarFill->SetHiddenInGame(!bShow);
 	if (!bShow)

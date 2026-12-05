@@ -1,4 +1,4 @@
-﻿// Giant wolf boss: circles the player, claws / bites in reach, charges from afar, leaps back when crowded.
+// Giant wolf boss: circles the player, claws / bites in reach, charges from afar, leaps back when crowded.
 
 #include "WolfBoss.h"
 #include "DeathSmoke.h"
@@ -12,6 +12,7 @@
 #include "BossWeatherComponent.h"
 #include "Oss_TermProjectCharacter.h"
 #include "Oss_TermProject.h"
+#include "HUDBanner.h"
 #include "AIController.h"
 #include "Animation/AnimInstance.h"
 #include "Animation/AnimSequenceBase.h"
@@ -133,10 +134,7 @@ void AWolfBoss::BeginPlay()
 	else
 	{
 		UE_LOG(LogOss_TermProject, Warning, TEXT("'%s': anim blueprint %s not found - create ABP_Wolf (Slot 'DefaultSlot' -> Output Pose)"), *GetNameSafe(this), *AnimClass.ToString());
-		if (GEngine)
-		{
-			GEngine->AddOnScreenDebugMessage(-1, 10.f, FColor::Red, TEXT("WolfBoss: ABP_Wolf missing (Content/Characters/Wolf)"));
-		}
+		UE_LOG(LogOss_TermProject, Error, TEXT("WolfBoss: ABP_Wolf missing (Content/Characters/Wolf)"));
 	}
 
 	for (TSoftObjectPtr<UAnimSequenceBase>* Anim : { &WalkForwardAnim, &WalkLeftAnim, &WalkRightAnim, &TurnLeftAnim, &TurnRightAnim,
@@ -689,10 +687,7 @@ float AWolfBoss::TakeDamage(float DamageAmount, FDamageEvent const& DamageEvent,
 	{
 		bPhaseTwo = true;
 		Weather->SetWeatherActive(true);
-		BossAudio->PlayVoice(1.2f);		if (GEngine)
-		{
-			GEngine->AddOnScreenDebugMessage(-1, 3.f, FColor(255, 120, 40), FString::Printf(TEXT("%s is enraged"), *BossName.ToString()), true, FVector2D(2.f, 2.f));
-		}
+		BossAudio->PlayVoice(1.2f);
 	}
 	return Taken;
 }
@@ -749,10 +744,7 @@ void AWolfBoss::HandleDeath(AActor* DamageCauser)
 	ADeathSmoke::Poof(this);
 	SetActorEnableCollision(false);
 
-	if (GEngine)
-	{
-		GEngine->AddOnScreenDebugMessage(-1, 5.f, FColor(255, 210, 90), TEXT("GREAT ENEMY FELLED"), true, FVector2D(3.f, 3.f));
-	}
+	HUDBanner::ShowBossFelled(this);
 	UE_LOG(LogOss_TermProject, Log, TEXT("'%s' defeated"), *GetNameSafe(this));
 
 	// the body fades away for good (bosses don't come back)

@@ -108,10 +108,6 @@ bool ASoulDrop::TryPickup(AActor* Actor)
 	Player->AddSouls(Amount, false);
 	UCombatAudioSubsystem::Play2D(this, ECombatSound::SoulRetrieve);
 
-	if (GEngine)
-	{
-		GEngine->AddOnScreenDebugMessage(-1, 2.f, Color.ToFColor(true), FString::Printf(TEXT("Souls retrieved: %d"), Amount));
-	}
 	UE_LOG(LogOss_TermProject, Log, TEXT("'%s' retrieved %d souls"), *GetNameSafe(Player), Amount);
 
 	Amount = 0;
